@@ -92,5 +92,9 @@ Bump the version in `pyproject.toml` and `src/ema_lightning/__init__.py`, add th
 changes to `CHANGELOG.md`, re-measure [PERFORMANCE.md](PERFORMANCE.md) if the model
 or frontend changed, then build and publish. Publishing is done by the owner only.
 
+The weights are downloaded from the Hub commit named by `REVISION` in `api.py`, not
+from `main`. After pushing new files to the Hub repository, set `REVISION` to that
+commit's full hash in the same release, or the new files are not loaded.
+
 Contributions are Apache-2.0. Keep weights, audio, environments and credentials
 out of Git.
