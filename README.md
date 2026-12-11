@@ -8,7 +8,7 @@ machine.
 [![PyPI version](https://img.shields.io/pypi/v/ema-lightning)](https://pypi.org/project/ema-lightning/)
 [![PyPI downloads](https://static.pepy.tech/badge/ema-lightning)](https://pepy.tech/projects/ema-lightning)
 [![Hugging Face model](https://img.shields.io/badge/Hugging%20Face-model-FFD21E?logo=huggingface&logoColor=black)](https://huggingface.co/canberkkkkkk/ema-lightning)
-[![Hugging Face downloads](https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fhuggingface.co%2Fapi%2Fmodels%2Fcanberkkkkkk%2Fema-lightning&query=%24.downloads&label=HF%20downloads)](https://huggingface.co/canberkkkkkk/ema-lightning)
+[![Hugging Face total downloads](https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fhuggingface.co%2Fapi%2Fmodels%2Fcanberkkkkkk%2Fema-lightning%3Fexpand%255B%255D%3DdownloadsAllTime&query=%24.downloadsAllTime&label=HF%20downloads%20%28total%29)](https://huggingface.co/canberkkkkkk/ema-lightning)
 [![License](https://img.shields.io/github/license/canberk7/ema-lightning)](https://github.com/canberk7/ema-lightning/blob/main/LICENSE)
 
 ## Install
