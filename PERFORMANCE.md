@@ -16,6 +16,22 @@ Freya-TR-Eval, all 495 sentences, three seeds, raw text in.
 Transcripts come from Whisper large-v3 (beam size 5) on an 8 kHz band, scored
 with Freya's text normalization. Some counted errors are the recognizer's.
 
+### Benchmark comparison
+
+| System | Size | Word error rate | Speed, RTX 4090 |
+|---|---|---|---|
+| **EMA Lightning** | **8.6M** | **0.92%** | **440× real time** |
+| Trendyol-TTS | 2.38B | 0.98% | 2.8× |
+| Gemini 3.8 Flash-Lite | cloud | 1.31% | — |
+| ElevenLabs v4 | cloud | 1.43% | — |
+| Anka TTS † | 336M | 1.73% | 6.3× |
+| XTTS-v2 † | 470M | 3.34% | 7.1× |
+| FreyaTTS † | 183M | 12.02% | 8.4× |
+
+Freya-TR-Eval, all 495 sentences, speed 1.0. † Reported on the Anka TTS model card.
+The full table and how it was measured are on the
+[model card](https://huggingface.co/canberkkkkkk/ema-lightning).
+
 ## Speed
 
 RTX 4090. Real-time factor (RTF) is generation time divided by audio length:

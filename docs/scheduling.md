@@ -2,8 +2,23 @@
 
 One `EMA` serves every caller in the process. Call `say()` and `stream()` from as
 many threads as you like, for example one per request or phone call; there is no
-server or database to run. Behind them, one background loop called Playhead owns
-the GPU and keeps two queues, both strictly first come, first served:
+server or database to run.
+
+## How Playhead works
+
+**Why it exists.** A GPU making one sentence at a time is mostly idle: it can make
+many sentences in about the time it takes to make one. So instead of running each
+call on its own, Playhead collects what every caller needs at that moment and runs
+it together. Think of one kitchen cooking for every table: orders are taken in the
+order they arrive, and each round the cooks make as many dishes as fit on the
+stove, for whichever tables are next.
+
+<p align="center">
+  <img src="https://raw.githubusercontent.com/canberk7/ema-lightning/099e857cf328dd031f91e7acfac7c804e65f3673/assets/playhead.svg" alt="Playhead: three callers feed an inbox; their sentences wait in queue 1, are thought in batches on the GPU, wait as windows in queue 2, are decoded in batches, and each window returns to its own caller's outbox. On the right, one turn of the loop as an algorithm." width="100%">
+</p>
+
+One background loop called Playhead owns the GPU and keeps two queues, both
+strictly first come, first served:
 
 - **Queue 1, before the model:** sentences waiting to be thought. A caller's text
   is cut into sentences, and all of them join the back of the queue in order.
@@ -17,11 +32,15 @@ Each turn, Playhead:
 2. Thinks up to one batch of sentences from the front of queue 1.
 3. Decodes up to one batch of windows from the front of queue 2.
 4. Hands each caller their audio, in order, with each sentence's pause after it.
+   `stream()` hands it to you right away; `say()` returns when the last one is in.
 
-The batch size is `best_batch_size()`. A batch is shared by however many callers
-are at the front of the queue, and whatever does not fit stays at the front for
-the next turn. New work keeps queueing while the GPU runs; Playhead never waits to
-fill a batch, and it sleeps when both queues are empty.
+The batch size is measured for your GPU by `best_batch_size()`, for example 16.
+A batch is shared by however many callers are at the front of the queue, and
+whatever does not fit stays at the front for the next turn.
+
+Turns repeat every few milliseconds while there is work. New callers join the
+queues while the GPU is busy, Playhead never waits for a batch to fill up, and it
+sleeps when there is nothing to do.
 
 ## Windows
 
@@ -53,8 +72,8 @@ stream's first window runs as a batch of one; a full queue runs as a full batch.
 A long text queues all of its sentences, so callers behind it wait for them: cut
 very long inputs before sending them if that matters to you.
 
-When a stream's iterator is closed or let go (for example, by breaking out of the
-`for` loop), its entries leave both queues.
+Closing a stream early (for example, when a caller hangs up) drops its remaining
+work from the queues.
 
 If a batch fails (for example, out of memory), only the callers in that batch get
 the error; Playhead keeps serving everyone else.
@@ -66,4 +85,10 @@ digits of the audio can differ from a run alone. On an RTX PRO 6000 the differen
 measured about 60 dB quieter than the speech, which is inaudible; the tests require
 at least 40 dB.
 
-To measure call times with many callers on your GPU, run `benches/callers.py`.
+## Concurrent streams
+
+On one RTX PRO 6000, 64 streams started at the same instant made 887 seconds of
+audio in 0.74 seconds, and every one matched its text said alone.
+
+To measure call times with many `say()` callers on your GPU, see the
+[load test](../PERFORMANCE.md#many-callers).
