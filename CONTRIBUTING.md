@@ -19,9 +19,10 @@ If normalizer-tr gives the same reading, report it
 ## Set up
 
 ```sh
-git clone <this repository>
+git clone https://github.com/canberk7/ema-lightning.git
 cd ema-lightning
-python -m venv .venv && . .venv/bin/activate
+python -m venv .venv
+. .venv/bin/activate  # POSIX shells
 python -m pip install -e ".[dev]"
 python -m pytest -q
 ```

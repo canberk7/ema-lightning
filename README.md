@@ -4,6 +4,56 @@
 Apache-2.0. It runs on your own GPU or CPU, offline: no text or audio leaves the
 machine.
 
+[![CI](https://img.shields.io/github/actions/workflow/status/canberk7/ema-lightning/ci.yml?branch=main&label=CI)](https://github.com/canberk7/ema-lightning/actions/workflows/ci.yml)
+[![PyPI version](https://img.shields.io/pypi/v/ema-lightning)](https://pypi.org/project/ema-lightning/)
+[![PyPI downloads](https://static.pepy.tech/badge/ema-lightning)](https://pepy.tech/projects/ema-lightning)
+[![Hugging Face model](https://img.shields.io/badge/Hugging%20Face-model-FFD21E?logo=huggingface&logoColor=black)](https://huggingface.co/canberkkkkkk/ema-lightning)
+[![Hugging Face downloads](https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fhuggingface.co%2Fapi%2Fmodels%2Fcanberkkkkkk%2Fema-lightning&query=%24.downloads&label=HF%20downloads)](https://huggingface.co/canberkkkkkk/ema-lightning)
+[![License](https://img.shields.io/github/license/canberk7/ema-lightning)](https://github.com/canberk7/ema-lightning/blob/main/LICENSE)
+
+## Install
+
+```sh
+python -m pip install ema-lightning
+```
+
+CPython 3.11 to 3.13 with PyTorch 2.1 or newer. The first run downloads the weights
+(about 34 MB) from [Hugging Face](https://huggingface.co/canberkkkkkk/ema-lightning);
+once cached, set `HF_HUB_OFFLINE=1` before starting Python to run without Hub requests.
+
+On Linux the default PyTorch build includes CUDA, which pulls in about 1.5 GB of
+NVIDIA packages. On a machine without an NVIDIA GPU, use a fresh environment
+and install the CPU-only build instead:
+
+```sh
+python -m pip install torch --index-url https://download.pytorch.org/whl/cpu
+python -m pip install ema-lightning
+```
+
+For other platforms or GPU builds, use the
+[PyTorch install selector](https://pytorch.org/get-started/locally/).
+
+Thanks to [@keyiflerolsun](https://github.com/keyiflerolsun) for spotting the 1.5 GB
+of unneeded NVIDIA packages on CPU machines
+([#4](https://github.com/canberk7/ema-lightning/pull/4)).
+
+## Quickstart: save a WAV
+
+```python
+from ema_lightning import EMA
+
+tts = EMA()                                     # loads the model, on the GPU if there is one
+speech = tts.say("Merhaba, size nasıl yardımcı olabilirim?", path="merhaba.wav")
+print(speech.duration, speech.sample_rate)      # seconds of audio, 48000
+```
+
+`say()` returns a `Speech`: the `audio` (a float32 NumPy array, mono, between -1
+and 1), its `sample_rate`, its `duration` in seconds, and the `seed` that made it.
+With `path`, it also writes a WAV file. Pass the same `seed` again to get the same
+audio.
+
+## Highlights
+
 - **The most accurate on Freya-TR-Eval:** 0.92% word error rate, the lowest of every
   system measured, including ElevenLabs v4, Gemini 3.8 and the 2.38B-parameter
   Trendyol-TTS.
@@ -31,27 +81,6 @@ Freya-TR-Eval, all 495 sentences, speed 1.0. † Reported on the Anka TTS model 
 The full table and how it was measured are on the
 [model card](https://huggingface.co/canberkkkkkk/ema-lightning).
 
-## Install
-
-```sh
-python -m pip install ema-lightning
-```
-
-CPython 3.11 to 3.13 with PyTorch 2.1 or newer. The weights (about 34 MB) download
-from [Hugging Face](https://huggingface.co/canberkkkkkk/ema-lightning) on first use.
-
-On Linux the default PyTorch build includes CUDA, which pulls in about 1.5 GB of
-NVIDIA packages. On a machine without an NVIDIA GPU, install the CPU-only build
-instead:
-
-```sh
-python -m pip install ema-lightning --extra-index-url https://download.pytorch.org/whl/cpu
-```
-
-Thanks to [@keyiflerolsun](https://github.com/keyiflerolsun) for spotting the 1.5 GB
-of unneeded NVIDIA packages on CPU machines
-([#4](https://github.com/canberk7/ema-lightning/pull/4)).
-
 ## Use
 
 Make one `EMA` and keep it for the whole program. There are two ways to get
@@ -64,19 +93,6 @@ speech out of it:
 | Use it for | files, voiceovers, batch jobs | playing as you go: speakers, phone calls, live apps |
 
 ### `say()`: a whole text, back when it's ready
-
-```python
-from ema_lightning import EMA
-
-tts = EMA()                                     # loads the model, on the GPU if there is one
-speech = tts.say("Merhaba, size nasıl yardımcı olabilirim?", path="merhaba.wav")
-print(speech.duration, speech.sample_rate)      # seconds of audio, 48000
-```
-
-`say()` returns a `Speech`: the `audio` (a float32 NumPy array, mono, between -1
-and 1), its `sample_rate`, its `duration` in seconds, and the `seed` that made it.
-With `path`, it also writes a WAV file. Pass the same `seed` again to get the same
-audio.
 
 Give it a list and every text is made in shared batches, one `Speech` per text, in
 order. With `path`, the list is written into that folder as `0.wav`, `1.wav`, …:
@@ -109,8 +125,11 @@ between sentences falls between two words, never inside one.
 
 ### `stream()`: hear it while it's being made
 
+For speaker playback, install the optional `sounddevice` package with
+`python -m pip install sounddevice` and reuse `tts` from the quickstart.
+
 ```python
-import sounddevice as sd                        # python -m pip install sounddevice
+import sounddevice as sd
 
 with sd.OutputStream(samplerate=48000, channels=1, dtype="float32") as speaker:
     for chunk in tts.stream("Merhaba! Bu ses siz dinlerken üretiliyor. İlk kelimeyi duyduğunuzda, "
@@ -120,9 +139,12 @@ with sd.OutputStream(samplerate=48000, channels=1, dtype="float32") as speaker:
 
 The first chunk is one second of audio and is ready in about 4 ms on a GPU. The
 rest follows four seconds at a time, far faster than it plays, so playback never
-waits. Each chunk is a float32 NumPy array, so it can go to a speaker, a phone
-line or a WebSocket. Leave the loop early and the rest of that text's work is
-dropped. Joined together, the chunks are the same audio `say()` gives.
+waits. These are maximum window sizes: up to one second for the first chunk and
+up to four seconds for later chunks, with separate silence chunks for pauses.
+Each chunk is a float32 NumPy array, so it can go to a speaker, a phone line or a
+WebSocket. Close the iterator to drop the rest of that text's work. Joined
+together, the chunks match `say()` to within rounding with the same seed and
+other settings.
 
 ### Streaming many texts at once
 
@@ -148,8 +170,9 @@ with ThreadPoolExecutor(max_workers=len(texts)) as pool:
     results = list(pool.map(stream_one, texts))  # one list of chunks per text, in the same order
 ```
 
-In a server it's the same idea: one `EMA` for the whole server, and one `stream()`
-call per connection. With FastAPI, for example:
+In a server it's the same idea: one `EMA` per process, and one `stream()` call per
+connection. This example needs FastAPI and an ASGI server such as Uvicorn. It
+illustrates sending audio chunks, not production disconnect handling:
 
 ```python
 from fastapi import FastAPI, WebSocket
@@ -196,8 +219,9 @@ the same, just slower.
 | `sample_rate` | 48000, 24000, 16000, 8000 | 48000 |
 | `path` | a `.wav` file for one text, a folder for a list | none |
 
-Any text is accepted, and text never raises. Invalid settings raise `ValueError`
-before any work starts.
+Strings with nothing to read, such as empty strings, produce no audio. Invalid
+settings raise `ValueError` before any work starts; unsupported input types raise
+`TypeError`.
 
 ## Playhead: how one model serves many callers
 
@@ -239,8 +263,8 @@ sleeps when there is nothing to do.
 - **Your code stays simple:** one `EMA`, and as many threads as you have callers.
 - **Fair:** nobody's sentences are overtaken, and each caller's audio arrives in
   order.
-- **A stream that stops early** (a caller hangs up) leaves the queues, and its work
-  is dropped.
+- **Closing a stream early** (for example, when a caller hangs up) drops its
+  remaining work from the queues.
 - **If a batch fails,** for example the GPU runs out of memory, only the callers in
   that batch get the error. Everyone else keeps going.
 - **A long text queues all of its sentences,** so callers behind it wait for them.
@@ -248,7 +272,7 @@ sleeps when there is nothing to do.
 
 On one RTX PRO 6000, 64 streams started at the same instant made 887 seconds of
 audio in 0.74 seconds, and every one matched its text said alone. The details are
-in [many callers](docs/scheduling.md).
+in [many callers](https://github.com/canberk7/ema-lightning/blob/main/docs/scheduling.md).
 
 ## Turkish text, as written
 
@@ -268,8 +292,9 @@ pauses between the pieces.
 | `ChatGPT'ye sordum.` | çet ci pi tiye sordum. |
 
 Common initialisms such as `TRT` are spelled letter by letter, and other words in
-capitals are read as words. The [text guide](docs/text.md) has the full pipeline
-and its known limits.
+capitals are read as words. The
+[text guide](https://github.com/canberk7/ema-lightning/blob/main/docs/text.md)
+has the full pipeline and its known limits.
 
 ## Speed
 
@@ -281,7 +306,7 @@ and its known limits.
 
 On a CPU it runs about 6× faster than real time. The details, the RTX PRO 6000
 numbers and how to measure on your own machine are in
-[PERFORMANCE.md](PERFORMANCE.md).
+[PERFORMANCE.md](https://github.com/canberk7/ema-lightning/blob/main/PERFORMANCE.md).
 
 ## Limitations
 
@@ -296,12 +321,12 @@ numbers and how to measure on your own machine are in
 
 | Guide | Contents |
 |---|---|
-| [API reference](docs/api.md) | Every class, method, option and error |
-| [Text](docs/text.md) | Normalization, the alphabet, splitting and pauses |
-| [Many callers](docs/scheduling.md) | Playhead's two queues, windows and batches |
-| [Performance](PERFORMANCE.md) | Accuracy and speed, with how they were measured |
-| [Contributing](CONTRIBUTING.md) | Setup, code layout, tests and checks |
-| [Changelog](CHANGELOG.md) | Changes by release |
+| [API reference](https://github.com/canberk7/ema-lightning/blob/main/docs/api.md) | Every class, method, option and error |
+| [Text](https://github.com/canberk7/ema-lightning/blob/main/docs/text.md) | Normalization, the alphabet, splitting and pauses |
+| [Many callers](https://github.com/canberk7/ema-lightning/blob/main/docs/scheduling.md) | Playhead's two queues, windows and batches |
+| [Performance](https://github.com/canberk7/ema-lightning/blob/main/PERFORMANCE.md) | Accuracy and speed, with how they were measured |
+| [Contributing](https://github.com/canberk7/ema-lightning/blob/main/CONTRIBUTING.md) | Setup, code layout, tests and checks |
+| [Changelog](https://github.com/canberk7/ema-lightning/blob/main/CHANGELOG.md) | Changes by release |
 
 ## Acknowledgements
 
@@ -315,7 +340,7 @@ for the published baselines marked †.
 
 ## License
 
-[Apache-2.0](LICENSE), for the code and the weights. Commercial use included.
+[Apache-2.0](https://github.com/canberk7/ema-lightning/blob/main/LICENSE), for the code and the weights. Commercial use included.
 normalizer-tr is also Apache-2.0.
 
 ## Citation

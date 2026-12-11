@@ -1,7 +1,7 @@
 # API reference
 
 ```python
-from ema_lightning import EMA, Speech
+from ema_lightning import EMA, Speech, Word
 ```
 
 ## `EMA(device="auto")`
@@ -65,15 +65,14 @@ shared batches. See [many callers](scheduling.md).
 
 ## `EMA.stream(text, speed=1.0, seed=None, sample_rate=48000)`
 
-Yields float32 NumPy chunks in [-1, 1] as soon as each is ready: about one second
-first, then about four seconds each, with the pauses between sentences as chunks of
-silence. Joined, the chunks match `say()` with the same arguments to within
-floating-point rounding. Takes one text; the options are those of `say()` without
-`path`.
+Yields float32 NumPy chunks in [-1, 1] as soon as each is ready: up to about one
+second first, then up to about four seconds each, with the pauses between sentences
+as chunks of silence. Joined, the chunks match `say()` with the same seed and
+other settings to within floating-point rounding. Takes one text; the options are
+those of `say()` without `path`.
 
 Safe to call from many threads at once; streams and `say()` calls share the same
-queues. Leaving the loop early, or closing the iterator, drops the rest of that
-text's work.
+queues. Close the iterator to drop the rest of that text's work.
 
 ## `Speech`
 
@@ -85,13 +84,20 @@ A frozen dataclass.
 | `sample_rate` | Samples per second |
 | `duration` | Seconds |
 | `seed` | The seed that produced it; pass it back to reproduce the audio (to within floating-point rounding when other work shares the GPU) |
+| `words` | A tuple of `Word` timings in spoken order; empty if there are no spoken words |
+
+## `Word`
+
+A frozen dataclass with `text` as spoken after normalization, and `start` and `end`
+times in seconds from the start of the audio. The times come from the model's
+frame plan; sentence pauses are not part of a word.
 
 ## Errors
 
 | Error | When |
 |---|---|
 | `ValueError` | `speed`, `seed` or `sample_rate` is out of range, raised before any work |
-| `TypeError` | `text` is not a string or a list of strings; `stream()` was given a list |
+| `TypeError` | `say()` received something other than a string or a list or tuple of strings; `stream()` received something other than a string |
 
-Text never raises. Text with nothing to read (empty, whitespace, punctuation,
-control characters) returns an empty `Speech` and an empty stream.
+Text with nothing to read (for example, an empty or whitespace-only string)
+returns an empty `Speech` from `say()` and an empty iterator from `stream()`.

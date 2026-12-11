@@ -38,7 +38,7 @@ dev = ["pytest>=8", "ruff>=0.6"]
 
 [project.urls]
 Model = "https://huggingface.co/canberkkkkkk/ema-lightning"
-Documentation = "https://huggingface.co/canberkkkkkk/ema-lightning"
+Documentation = "https://github.com/canberk7/ema-lightning#documentation"
 Normalizer = "https://github.com/erdemtuna/normalizer-tr"
 Repository = "https://github.com/canberk7/ema-lightning"
 
