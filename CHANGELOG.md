@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- Soft hyphens, zero-width spaces and non-joiners, word joiners and byte order
+  marks in copied text are no longer read as Unicode codes, and letters stored
+  decomposed (NFD `ş`, `ğ`, `ü`) are read like composed ones.
+
 ## 1.1.2
 
 - Text frontend on normalizer-tr 0.6. Brand names keep their reading with
