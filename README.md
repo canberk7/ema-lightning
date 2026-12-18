@@ -17,7 +17,7 @@ machine.
 python -m pip install ema-lightning
 ```
 
-CPython 3.11 to 3.13 with PyTorch 2.1 or newer. The first run downloads the weights
+CPython 3.11 to 3.14 with PyTorch 2.1 or newer. The first run downloads the weights
 (about 34 MB) from [Hugging Face](https://huggingface.co/canberkkkkkk/ema-lightning);
 once cached, set `HF_HUB_OFFLINE=1` before starting Python to run without Hub requests.
 

@@ -85,7 +85,7 @@ python -m pytest -q
 
 On a GPU, run `benches/callers.py` after any change to `scheduler.py`.
 
-CI runs both on CPython 3.11, 3.12 and 3.13 without weights or a GPU.
+CI runs both on CPython 3.11, 3.12, 3.13 and 3.14 without weights or a GPU.
 
 ## Releases
 
