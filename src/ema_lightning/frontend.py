@@ -16,6 +16,9 @@ TURKISH = frozenset("çğıöşüÇĞİÖŞÜ")
 TYPOGRAPHY = str.maketrans({"’": "'", "‘": "'", "ʼ": "'", "´": "'", "`": "'", "“": '"', "”": '"', "„": '"',
                             "«": '"', "»": '"', "–": "-", "—": "-", "−": "-", "…": "..."})
 UNSAFE = re.compile("[\x00-\x08\x0b-\x1f\x7f-\x9f\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]")
+# A soft hyphen at a line end joins the two halves of a word, but not two numbers or sentences.
+# The zero-width joiner stays: emoji need it.
+INVISIBLE = re.compile(r"(?<=[^\W\d_])\u00ad[ \t]*\n[ \t]*(?=[^\W\d_])|[\u00ad\u200b\u200c\u2060\ufeff]")
 
 
 class Frontend:
@@ -25,6 +28,7 @@ class Frontend:
 
     def __call__(self, text):
         text = UNSAFE.sub(" ", text.encode("utf-8", "ignore").decode("utf-8"))
+        text = INVISIBLE.sub("", unicodedata.normalize("NFC", text))
         if not text.strip():
             return ""
         return self.alphabet(" ".join(self.spoken(block) for block in blocks(text)))

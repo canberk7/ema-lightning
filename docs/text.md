@@ -3,6 +3,9 @@
 Every call goes through the same steps before the model sees the text.
 
 1. **Clean.** Control and bidirectional formatting characters become spaces.
+   Soft hyphens, zero-width spaces and non-joiners, word joiners and byte order
+   marks are removed, and letters stored as a base letter plus a combining mark
+   are composed (NFC). A soft hyphen at a line end joins the two halves of a word.
    Invalid UTF-8 is dropped.
 2. **Normalize.** [normalizer-tr](https://github.com/erdemtuna/normalizer-tr)
    0.6 or newer with `ambiguity_policy="fallback"` writes numbers, dates, times,
