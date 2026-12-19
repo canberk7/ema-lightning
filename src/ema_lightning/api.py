@@ -65,7 +65,10 @@ def _write_cache(data):
         os.replace(tmp, CACHE)
     except OSError as error:
         log.warning("could not cache the batch size in %s: %s", CACHE, error)
-        tmp.unlink(missing_ok=True)
+        try:
+            tmp.unlink(missing_ok=True)
+        except OSError:
+            pass
 
 
 @dataclass(frozen=True)
