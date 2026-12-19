@@ -154,6 +154,7 @@ numbers and how to measure on your own machine are in
 |---|---|
 | [API reference](https://github.com/canberk7/ema-lightning/blob/main/docs/api.md) | Every class, method, option and error |
 | [Text](https://github.com/canberk7/ema-lightning/blob/main/docs/text.md) | Normalization, the alphabet, splitting and pauses |
+| [Compatibility](https://github.com/canberk7/ema-lightning/blob/main/docs/compatibility.md) | normalizer-tr versions and how readings change |
 | [Many callers](https://github.com/canberk7/ema-lightning/blob/main/docs/scheduling.md) | Playhead's two queues, windows and batches |
 | [Performance](https://github.com/canberk7/ema-lightning/blob/main/PERFORMANCE.md) | Accuracy and speed, with how they were measured |
 | [Contributing](https://github.com/canberk7/ema-lightning/blob/main/CONTRIBUTING.md) | Setup, code layout, tests and checks |
