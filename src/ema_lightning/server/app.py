@@ -7,7 +7,7 @@ import secrets
 import time
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse, StreamingResponse
 from starlette.exceptions import HTTPException
@@ -88,8 +88,9 @@ class _SpeechGuard:
         self.app, self.api_key, self.max_body = app, api_key, max_body
 
     async def __call__(self, scope, receive, send):
-        if scope["type"] != "http" or scope["method"] != "POST" or scope["path"] != SPEECH:
+        if scope["type"] != "http" or scope["method"] != "POST" or _route_path(scope) != SPEECH:
             return await self.app(scope, receive, send)
+        scope["ema_guarded"] = True
         headers = dict(scope["headers"])
         if self.api_key is not None and not _key_matches(headers.get(b"authorization", b""), self.api_key):
             return await _reply(unauthorized(), scope, receive, send)
@@ -116,6 +117,12 @@ class _SpeechGuard:
             return {"type": "http.request", "body": bytes(body), "more_body": False}
 
         await self.app(scope, replay, send)
+
+
+def _route_path(scope):
+    """The path the app routes on: without the root path it is mounted under, if the server included it."""
+    path, root = scope["path"], scope.get("root_path", "")
+    return path[len(root):] if root and path.startswith(root) else path
 
 
 def _key_matches(header, key):
@@ -208,7 +215,12 @@ def create_app(tts=None, config=None):
         return {"status": "ready"}
 
     @app.post(SPEECH)
-    async def speech(body: SpeechRequest):
+    async def speech(body: SpeechRequest, request: Request):
+        # The guard checks the key before the body is read; if a path mismatch ever let a request past it,
+        # check here too, so the key cannot be skipped.
+        if (config.api_key is not None and not request.scope.get("ema_guarded")
+                and not _key_matches(request.headers.get("authorization", "").encode("latin-1"), config.api_key)):
+            raise unauthorized()
         if not state.ready:
             raise not_ready()
         text = body.input

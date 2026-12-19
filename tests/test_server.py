@@ -274,6 +274,21 @@ def test_api_key_guards_only_speech(ema):
             assert c.get(path).status_code == 200, path
 
 
+def test_the_key_holds_when_mounted(ema):
+    from starlette.applications import Starlette
+    from starlette.routing import Mount
+
+    server = create_app(ema, ServerConfig(warmup=False, api_key="secret"))
+    outer = Starlette(routes=[Mount("/tts", app=server)], lifespan=lambda app: server.router.lifespan_context(server))
+    with TestClient(outer) as c:
+        assert_error(c.post("/tts/v1/audio/speech", json={"input": TEXT}), 401)
+        good = c.post("/tts/v1/audio/speech", json={"input": TEXT, "response_format": "pcm"},
+                      headers={"Authorization": "Bearer secret"})
+        assert good.status_code == 200
+    with TestClient(server, root_path="/tts") as c:
+        assert_error(c.post("/v1/audio/speech", json={"input": TEXT}), 401)
+
+
 def test_without_a_key_any_key_works(client):
     r = client.post("/v1/audio/speech", json={"input": TEXT, "response_format": "pcm"},
                     headers={"Authorization": "Bearer anything"})
