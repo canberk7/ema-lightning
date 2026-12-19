@@ -1,5 +1,25 @@
 # Changelog
 
+## Unreleased
+
+- Fixed: a corrupt or unwritable batch-size cache no longer fails `say()`; the
+  value is kept in memory and the cache is written atomically (Windows uses
+  `%LOCALAPPDATA%\ema_lightning`). An out-of-memory batch-size probe falls back
+  to 1.
+- Fixed: if the playhead loop dies, every waiting caller gets the error instead
+  of hanging, and the next request restarts the loop. Each caller receives its
+  own exception, chained to the original.
+- Fixed: `say([...])` cancels every submitted request when one fails part way.
+- Fixed: the text frontend no longer drops digits on many short records
+  (`"5 " * 3799`): a `limit_exceeded` from normalizer-tr splits the block
+  (preferably after a sentence end) and retries. Fallbacks to the raw text are
+  logged.
+- Changed: `Speech.audio` is read-only and excluded from `==`, so comparing two
+  `Speech` objects works. `sample_rate` must be an integer (`48000.0` is
+  rejected; NumPy integers are accepted).
+- Changed: `lightning()` reports through `logging` (INFO) instead of `print`;
+  call `logging.basicConfig(level=logging.INFO)` to see the ready message.
+
 ## 1.1.2
 
 - Text frontend on normalizer-tr 0.6. Brand names keep their reading with

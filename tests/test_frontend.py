@@ -1,14 +1,12 @@
 import random
 import types
 
-import normalizer_tr
 import pytest
 from conftest import VOCAB
 
-from ema_lightning.frontend import BLOCK_BYTES, POLICY, Frontend, blocks
+from ema_lightning.frontend import BLOCK_BYTES, POLICY, Frontend, blocks, halve
 
 ALPHABET = set(VOCAB[2:])
-real_normalizer = pytest.mark.skipif(not hasattr(normalizer_tr, "NORMALIZER_ID"), reason="normalizer-tr not installed")
 
 
 class Recorder:
@@ -60,7 +58,49 @@ def test_long_text_is_normalized_in_safe_blocks():
     assert " ".join(parts) == text
 
 
-@real_normalizer
+def test_many_short_records_are_retried_in_halves(caplog):
+    class Limited:
+        code = "limit_exceeded"
+
+        def normalize(self, text, **_):
+            if len(text.split()) > 300:
+                error = RuntimeError("limit")
+                error.code = "limit_exceeded"
+                raise error
+            return types.SimpleNamespace(normalized_text=text.replace("5", "beş"))
+
+    f = Frontend(VOCAB)
+    f.normalizer = Limited()
+    with caplog.at_level("WARNING"):
+        assert f(" ".join(["5"] * 2500)) == " ".join(["beş"] * 2500)
+    assert not caplog.records
+    assert len(list(blocks(" ".join(["x"] * 2500)))) == 1
+
+
+def test_a_split_prefers_the_sentence_end_nearest_the_middle():
+    words = ("bir iki üç dört. beş altı" + " yedi" * 4).split()
+    assert halve(words) == 4
+    assert halve(["a", "b", "c", "d"]) == 2
+    assert halve(["10", "kg"]) == 1
+
+
+def test_fallback_to_raw_text_is_logged(caplog):
+    class Broken:
+        def normalize(self, *_, **__):
+            raise RuntimeError("boom")
+
+    f = Frontend(VOCAB)
+    f.normalizer = Broken()
+    with caplog.at_level("WARNING", logger="ema_lightning.frontend"):
+        assert f("Merhaba") == "merhaba"
+    assert "boom" in caplog.text
+
+
+def test_real_normalizer_survives_many_short_records():
+    out = Frontend(VOCAB)(" ".join(["5"] * 3800))
+    assert not any(ch.isdigit() for ch in out) and len(out.split()) >= 3800
+
+
 @pytest.mark.parametrize(
     ("text", "spoken"),
     [
@@ -79,7 +119,6 @@ def test_reads_numbers_and_notation_aloud(text, spoken):
     assert Frontend(VOCAB)(text) == spoken
 
 
-@real_normalizer
 def test_fallback_leaves_no_digit_unread():
     out = Frontend(VOCAB)("Saat 25:70, 40.03.2026, IV. Murat, 10-15 kişi, 3. kat, x² ve 🫠")
     assert out and not any(ch.isdigit() for ch in out)
