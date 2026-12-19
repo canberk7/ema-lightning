@@ -12,6 +12,12 @@ Entries that change how text is read or alter a default carry a **Breaking** or
   and a `Stream` can be used in a `with` block. It has no generator methods
   (`send()`, `throw()`, `gi_*`)
   ([#43](https://github.com/canberk7/ema-lightning/issues/43)).
+- An OpenAI-compatible speech server, `ema-server`, in the optional `server`
+  extra (FastAPI and Uvicorn): `POST /v1/audio/speech` with streaming, SSE,
+  `/v1/models`, `/v1/audio/models`, `/v1/audio/voices`, `/health` and `/ready`.
+  wav and pcm are built in; mp3, opus, aac and flac need the `codecs` extra
+  (PyAV). Open WebUI, Dograh, Pipecat, LiveKit Agents and Home Assistant use it
+  by changing their base URL. See [docs/server.md](docs/server.md).
 
 ## 1.2.0
 

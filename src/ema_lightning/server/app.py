@@ -1,0 +1,221 @@
+"""The OpenAI-compatible HTTP surface over one EMA."""
+import asyncio
+import base64
+import json
+import logging
+import secrets
+import time
+from contextlib import asynccontextmanager
+
+from fastapi import Depends, FastAPI, Request
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import JSONResponse, StreamingResponse
+from starlette.exceptions import HTTPException
+
+from .. import __version__
+from .config import ServerConfig
+from .encoders import FormatUnavailable, encoder_for
+from .protocol import OpenAIError, SpeechRequest, busy, from_validation, invalid, not_ready, unauthorized
+from .streaming import Busy, SpeechStreamer
+
+log = logging.getLogger("ema_lightning.server")
+
+MODEL = "ema-lightning"
+VOICE = {"id": "ema", "name": "EMA (Türkçe)"}
+WARMUP = (
+    "Merhaba.",
+    "Bugün hava çok güzel, yarın da yağmur yağacakmış.",
+    "Siparişiniz yola çıktı; tahmini teslimat tarihi 21 Aralık, saat 14.30 ile 18.00 arası. "
+    "Herhangi bir sorunuz olursa bize yazabilirsiniz, iyi günler dileriz.",
+)
+DONE_EVENT = {"type": "speech.audio.done", "usage": {"input_tokens": 0, "output_tokens": 0, "total_tokens": 0}}
+STREAM_HEADERS = {"Cache-Control": "no-cache", "X-Accel-Buffering": "no"}
+
+
+class _State:
+    def __init__(self, tts, config):
+        self.tts, self.config = tts, config
+        self.streamer = None
+        self.ready = False
+        self.created = int(time.time())
+
+
+class _SpeechResponse(StreamingResponse):
+    """A streaming response that cancels its stream however it ends: done, failed or hung up."""
+
+    def __init__(self, content, speech, on_close, **kwargs):
+        super().__init__(content, **kwargs)
+        self.speech, self.on_close = speech, on_close
+
+    async def __call__(self, scope, receive, send):
+        try:
+            await super().__call__(scope, receive, send)
+        finally:
+            self.speech.cancel()
+            self.on_close()
+
+
+def create_app(tts=None, config=None):
+    """The server's FastAPI app. Without `tts` it loads `EMA(config.device)` at startup."""
+    config = config or ServerConfig()
+    state = _State(tts, config)
+
+    @asynccontextmanager
+    async def lifespan(app):
+        if state.tts is None:
+            state.tts = await asyncio.to_thread(_load, config)
+        device = getattr(getattr(state.tts, "device", None), "type", "cpu")
+        state.streamer = SpeechStreamer(state.tts, config.streams_for(device))
+        warmup = asyncio.create_task(_warm(state)) if config.warmup else None
+        if warmup is None:
+            state.ready = True
+        try:
+            yield
+        finally:
+            if warmup is not None:
+                warmup.cancel()
+            state.streamer.shutdown()
+
+    app = FastAPI(title="EMA Lightning", version=__version__, lifespan=lifespan, docs_url=None, redoc_url=None)
+    app.state.ema = state
+    if config.cors_origins:
+        from fastapi.middleware.cors import CORSMiddleware
+
+        app.add_middleware(CORSMiddleware, allow_origins=list(config.cors_origins), allow_methods=["*"],
+                           allow_headers=["*"])
+
+    @app.exception_handler(OpenAIError)
+    async def openai_error(request, error):
+        return JSONResponse(error.body(), status_code=error.status)
+
+    @app.exception_handler(RequestValidationError)
+    async def validation_error(request, error):
+        error = from_validation(error.errors())
+        return JSONResponse(error.body(), status_code=error.status)
+
+    @app.exception_handler(HTTPException)
+    async def http_error(request, error):
+        kind = "invalid_request_error" if error.status_code < 500 else "server_error"
+        body = OpenAIError(error.status_code, str(error.detail), kind).body()
+        return JSONResponse(body, status_code=error.status_code, headers=getattr(error, "headers", None))
+
+    def authorize(request: Request):
+        if config.api_key is None:
+            return
+        scheme, _, key = request.headers.get("authorization", "").partition(" ")
+        if scheme.lower() != "bearer" or not secrets.compare_digest(key.strip().encode(), config.api_key.encode()):
+            raise unauthorized()
+
+    def info():
+        return {"name": MODEL, "version": __version__}
+
+    for path in ("/", "/v1", "/v1/"):
+        app.add_api_route(path, info, methods=["GET"], include_in_schema=path == "/")
+
+    @app.get("/v1/models")
+    def models():
+        return {"object": "list", "data": [{"id": MODEL, "object": "model", "created": state.created,
+                                            "owned_by": "canberk7"}]}
+
+    @app.get("/v1/audio/models")
+    def audio_models():
+        return {"models": [{"id": MODEL}]}
+
+    @app.get("/v1/audio/voices")
+    def audio_voices():
+        return {"voices": [VOICE]}
+
+    @app.get("/health")
+    def health():
+        return {"status": "ok"}
+
+    @app.get("/ready")
+    def ready():
+        if not state.ready:
+            return JSONResponse(not_ready().body(), status_code=503)
+        return {"status": "ready"}
+
+    @app.post("/v1/audio/speech", dependencies=[Depends(authorize)])
+    async def speech(body: SpeechRequest):
+        if not state.ready:
+            raise not_ready()
+        text = body.input
+        if not text.strip():
+            raise invalid("input must not be empty", "input")
+        if len(text) > config.max_input_chars:
+            raise invalid(f"input must be at most {config.max_input_chars} characters", "input", "string_too_long")
+        rate = body.sample_rate or config.sample_rate
+        try:
+            encoder = encoder_for(body.response_format, rate, config.strict_formats)
+        except FormatUnavailable as error:
+            raise invalid(str(error), "response_format", "unsupported_format") from None
+        try:
+            live = await state.streamer.open(text, encoder, speed=body.speed, seed=body.seed, sample_rate=rate)
+        except Busy:
+            raise busy(state.streamer.limit) from None
+        except (ValueError, TypeError) as error:
+            raise invalid(str(error)) from None
+        except Exception as error:
+            log.exception("speech failed before its first audio")
+            raise OpenAIError(500, f"speech failed: {error}", "server_error") from None
+
+        def done():
+            first = (live.first_at - live.started) * 1000
+            total = ((live.done_at or time.perf_counter()) - live.started) * 1000
+            log.info("speech chars=%d format=%s rate=%d first=%.0fms total=%.0fms audio=%.2fs%s", len(text),
+                     encoder.format, rate, first, total, live.samples / rate,
+                     " (hung up)" if live.cancelled else "")
+
+        sse = body.stream_format == "sse"
+        content = _sse(live) if sse else _audio(live)
+        media_type = "text/event-stream" if sse else encoder.media_type
+        return _SpeechResponse(content, live, done, media_type=media_type, headers=STREAM_HEADERS)
+
+    return app
+
+
+async def _audio(live):
+    try:
+        async for data in live.chunks():
+            yield data
+    except Exception:
+        log.exception("speech failed after its first audio; the response ends early")
+
+
+async def _sse(live):
+    try:
+        async for data in live.chunks():
+            event = {"type": "speech.audio.delta", "audio": base64.b64encode(data).decode()}
+            yield f"data: {json.dumps(event)}\n\n".encode()
+    except Exception:
+        log.exception("speech failed after its first audio; the response ends early")
+        return
+    yield f"data: {json.dumps(DONE_EVENT)}\n\n".encode()
+
+
+def _load(config):
+    from .. import EMA
+
+    log.info("loading EMA on %s", config.device)
+    tts = EMA(config.device)
+    lightning = config.lightning if config.lightning is not None else tts.device.type == "cuda"
+    if lightning:
+        tts.lightning(config.batch_size)
+    return tts
+
+
+async def _warm(state):
+    """Speak a few sentences of different lengths before reporting ready, so the first callers wait less."""
+    start = time.perf_counter()
+    try:
+        await asyncio.to_thread(_speak, state.tts, WARMUP, state.config.sample_rate)
+    except Exception:
+        log.exception("warmup failed; serving anyway")
+    state.ready = True
+    log.info("ready after %.1f s of warmup", time.perf_counter() - start)
+
+
+def _speak(tts, texts, sample_rate):
+    for text in texts:
+        for _ in tts.stream(text, sample_rate=sample_rate):
+            pass
