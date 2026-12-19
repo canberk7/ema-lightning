@@ -5,8 +5,12 @@ set -eu
 
 image=$1
 name=ema-smoke-$$
-docker run -d --name "$name" -p 8000:8000 "$image" > /dev/null
-trap 'docker logs "$name" 2>&1 | tail -n 50; docker rm -f "$name" > /dev/null' EXIT
+out=$(mktemp)
+trap 'docker logs "$name" 2>&1 | tail -n 50; docker rm -f "$name" > /dev/null 2>&1 || true; rm -f "$out"' EXIT
+
+# A free port on the loopback interface, so a server already on 8000 does not get in the way.
+docker run -d --name "$name" -p 127.0.0.1::8000 "$image" > /dev/null
+port=$(docker port "$name" 8000/tcp | head -n 1 | sed 's/.*://')
 
 status=starting
 for _ in $(seq 1 120); do
@@ -21,11 +25,10 @@ if [ "$status" != healthy ]; then
 fi
 
 check() {
-  result=$(curl -sS -o "/tmp/speech.$1" -w '%{http_code} %{content_type}' http://127.0.0.1:8000/v1/audio/speech \
+  result=$(curl -sS --max-time 120 -o "$out" -w '%{http_code} %{content_type}' "http://127.0.0.1:${port}/v1/audio/speech" \
     -H "Content-Type: application/json" \
     -d "{\"model\": \"ema-lightning\", \"voice\": \"alloy\", \"input\": \"Merhaba, bug\\u00fcn hava \\u00e7ok g\\u00fczel.\", \"response_format\": \"$1\"}")
-  size=$(wc -c < "/tmp/speech.$1")
-  rm -f "/tmp/speech.$1"
+  size=$(wc -c < "$out")
   echo "$1: ${result}, ${size} bytes"
   [ "${result}" = "200 $2" ] && [ "${size}" -gt 1000 ]
 }

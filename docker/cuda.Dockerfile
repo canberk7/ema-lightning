@@ -3,7 +3,9 @@
 # Run with: docker run --gpus all -p 8000:8000 ema-lightning-server:cuda
 #
 # The base flavor holds only the CUDA runtime; the PyTorch wheels bring their own CUDA libraries.
-# cu129 is the newest CUDA 12 build of PyTorch with kernels for Blackwell GPUs.
+# cu129 is the newest CUDA 12 build of PyTorch with kernels for Blackwell GPUs. The base image asks the NVIDIA
+# Container Toolkit for a CUDA 12.9 driver, which would turn away GeForce cards on older drivers; the wheels run
+# on any CUDA 12 driver (525 or newer) under minor version compatibility, so the check asks for CUDA 12.0.
 FROM nvidia/cuda:12.9.1-base-ubuntu24.04
 
 ARG TORCH_INDEX=https://download.pytorch.org/whl/cu129
@@ -15,7 +17,8 @@ ENV DEBIAN_FRONTEND=noninteractive \
     PIP_DISABLE_PIP_VERSION_CHECK=1 \
     PIP_ROOT_USER_ACTION=ignore \
     HF_HOME=/opt/ema/hf \
-    PATH=/opt/venv/bin:$PATH
+    PATH=/opt/venv/bin:$PATH \
+    NVIDIA_REQUIRE_CUDA="cuda>=12.0"
 
 # lightning() compiles every stage with torch.compile, and Triton builds a small C launcher for each kernel
 # at startup, so it needs gcc and the Python headers. Without them EMA warns and records CUDA graphs without

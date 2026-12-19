@@ -131,3 +131,14 @@ jobs:
           tags: |
             ${{ steps.version.outputs.image }}:${{ steps.version.outputs.version }}-cuda
             ${{ steps.version.outputs.image }}:cuda
+      - name: The images can be pulled without logging in
+        run: |
+          docker logout ghcr.io
+          for tag in cpu cuda; do
+            if ! docker buildx imagetools inspect "${IMAGE}:${tag}" > /dev/null; then
+              echo "::error::${IMAGE}:${tag} cannot be pulled anonymously; make the package public (see CONTRIBUTING.md, Releases)"
+              exit 1
+            fi
+          done
+        env:
+          IMAGE: ${{ steps.version.outputs.image }}

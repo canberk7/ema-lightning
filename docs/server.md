@@ -48,7 +48,7 @@ docker run -p 8000:8000 ghcr.io/canberk7/ema-lightning-server:cpu
 docker run --gpus all -p 8000:8000 ghcr.io/canberk7/ema-lightning-server:cuda
 ```
 
-The GPU image needs the NVIDIA Container Toolkit and a driver for CUDA 12.9. On
+The GPU image needs the NVIDIA Container Toolkit and a driver for CUDA 12 (525 or newer). On
 the first start it compiles and records the graphs, which takes a few minutes;
 `/ready` answers 503 until then.
 
