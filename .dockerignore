@@ -1,0 +1,8 @@
+# Only pyproject.toml, README.md, LICENSE and src/ are used by the images.
+*
+!pyproject.toml
+!README.md
+!LICENSE
+!src/
+**/__pycache__
+**/*.py[cod]

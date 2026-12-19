@@ -31,6 +31,73 @@ The server runs one Uvicorn worker with one `EMA`: Playhead batches every
 request on that model. To serve more, run more processes or containers, not more
 workers.
 
+## Docker
+
+Two images are published to `ghcr.io/canberk7/ema-lightning-server` with every
+GitHub release. Both hold the weights, so the server starts without a network
+(`HF_HUB_OFFLINE=1`), listen on `0.0.0.0:8000`, run as a non-root user (uid 1000)
+and report healthy once `/ready` answers.
+
+| Tag | Image |
+|---|---|
+| `cpu`, `latest`, `<version>-cpu` | CPU only, linux/amd64 and linux/arm64 |
+| `cuda`, `<version>-cuda` | NVIDIA GPU, linux/amd64, CUDA 12.9, with `lightning()` and `torch.compile` |
+
+```sh
+docker run -p 8000:8000 ghcr.io/canberk7/ema-lightning-server:cpu
+docker run --gpus all -p 8000:8000 ghcr.io/canberk7/ema-lightning-server:cuda
+```
+
+The GPU image needs the NVIDIA Container Toolkit and a driver for CUDA 12.9. On
+the first start it compiles and records the graphs, which takes a few minutes;
+`/ready` answers 503 until then.
+
+Every setting in [Configuration](#configuration) is an environment variable, for
+example `-e EMA_API_KEY=secret`. The batch size measured on the first start is
+kept in `/home/ema/.cache/ema_lightning`; mount a volume there so that it is not
+measured again on every start:
+
+```sh
+docker run -p 8000:8000 -v ema-cache:/home/ema/.cache/ema_lightning ghcr.io/canberk7/ema-lightning-server:cpu
+```
+
+### Docker Compose with Open WebUI
+
+[`docker/compose.yaml`](../docker/compose.yaml) runs EMA with
+[Open WebUI](https://github.com/open-webui/open-webui) set up to read answers
+aloud with it:
+
+```sh
+docker compose -f docker/compose.yaml up -d
+```
+
+Open WebUI is then on http://localhost:3000. The file sets these Open WebUI
+variables, which it reads only on its first start; later changes go through
+Admin Panel > Settings > Audio.
+
+| Variable | Value |
+|---|---|
+| `AUDIO_TTS_ENGINE` | `openai` |
+| `AUDIO_TTS_OPENAI_API_BASE_URL` | `http://ema:8000/v1` |
+| `AUDIO_TTS_OPENAI_API_KEY` | any text, or `EMA_API_KEY` if it is set |
+| `AUDIO_TTS_MODEL` | `ema-lightning` |
+| `AUDIO_TTS_VOICE` | `alloy` (EMA has one voice and accepts any name) |
+
+For a GPU, switch the `ema` service to the `cuda` image and uncomment its
+`deploy` section.
+
+### Build
+
+From the repository root:
+
+```sh
+docker build -f docker/cpu.Dockerfile -t ema-lightning-server:cpu .
+docker build -f docker/cuda.Dockerfile -t ema-lightning-server:cuda .
+```
+
+The CUDA image takes PyTorch from the `TORCH_INDEX` build argument, by default
+`https://download.pytorch.org/whl/cu129`.
+
 ## Configuration
 
 Every setting is an environment variable and a flag of the same name:

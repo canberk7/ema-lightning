@@ -1,0 +1,145 @@
+name: Docker
+
+on:
+  pull_request:
+    paths:
+      - "src/**"
+      - "pyproject.toml"
+      - "docker/**"
+      - ".dockerignore"
+      - ".github/workflows/docker.yml"
+  release:
+    types: [published]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: docker-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  cpu:
+    name: Build and test the CPU image
+    if: github.event_name != 'release'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: docker/setup-buildx-action@v4
+      - uses: docker/build-push-action@v7
+        with:
+          context: .
+          file: docker/cpu.Dockerfile
+          platforms: linux/amd64
+          tags: ema-lightning-server:test
+          load: true
+          cache-from: type=gha,scope=cpu
+          cache-to: type=gha,scope=cpu,mode=max
+      - name: Start the server
+        run: docker run -d --name ema -p 8000:8000 ema-lightning-server:test
+      - name: Wait until it is ready
+        run: |
+          for _ in $(seq 1 120); do
+            if curl -fsS http://127.0.0.1:8000/ready; then exit 0; fi
+            sleep 5
+          done
+          echo "The server was not ready after 10 minutes"
+          exit 1
+      - name: Speak in wav and mp3
+        run: |
+          check() {
+            result=$(curl -sS -o "speech.$1" -w '%{http_code} %{content_type}' http://127.0.0.1:8000/v1/audio/speech \
+              -H "Content-Type: application/json" \
+              -d "{\"model\": \"ema-lightning\", \"voice\": \"alloy\", \"input\": \"Merhaba, bugün hava çok güzel.\", \"response_format\": \"$1\"}")
+            echo "$1: ${result}, $(wc -c < "speech.$1") bytes"
+            [ "${result}" = "200 $2" ] && [ "$(wc -c < "speech.$1")" -gt 1000 ]
+          }
+          check wav audio/wav
+          check mp3 audio/mpeg
+      - name: Server log
+        if: always()
+        run: docker logs ema
+
+  cuda:
+    name: Build the CUDA image
+    if: github.event_name != 'release'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - name: Free disk space for the CUDA libraries
+        run: sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: docker/setup-buildx-action@v4
+      - uses: docker/build-push-action@v7
+        with:
+          context: .
+          file: docker/cuda.Dockerfile
+          platforms: linux/amd64
+          tags: ema-lightning-server:test-cuda
+
+  publish:
+    name: Publish the images
+    if: github.event_name == 'release'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - name: Free disk space for the CUDA libraries
+        run: sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - name: The release tag must match the package version
+        id: version
+        run: |
+          version=$(python3 -c "import tomllib; print(tomllib.load(open('pyproject.toml', 'rb'))['project']['version'])")
+          if [ "${GITHUB_REF_NAME}" != "v${version}" ]; then
+            echo "Release tag ${GITHUB_REF_NAME} does not match version ${version} in pyproject.toml"
+            exit 1
+          fi
+          echo "version=${version}" >> "${GITHUB_OUTPUT}"
+          echo "image=ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/ema-lightning-server" >> "${GITHUB_OUTPUT}"
+      - uses: docker/setup-qemu-action@v4
+      - uses: docker/setup-buildx-action@v4
+      - uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+      - name: CPU image
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          file: docker/cpu.Dockerfile
+          platforms: linux/amd64,linux/arm64
+          push: true
+          labels: |
+            org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+            org.opencontainers.image.version=${{ steps.version.outputs.version }}
+            org.opencontainers.image.licenses=Apache-2.0
+          tags: |
+            ${{ steps.version.outputs.image }}:${{ steps.version.outputs.version }}-cpu
+            ${{ steps.version.outputs.image }}:cpu
+            ${{ steps.version.outputs.image }}:latest
+      - name: CUDA image
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          file: docker/cuda.Dockerfile
+          platforms: linux/amd64
+          push: true
+          labels: |
+            org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+            org.opencontainers.image.version=${{ steps.version.outputs.version }}
+            org.opencontainers.image.licenses=Apache-2.0
+          tags: |
+            ${{ steps.version.outputs.image }}:${{ steps.version.outputs.version }}-cuda
+            ${{ steps.version.outputs.image }}:cuda
