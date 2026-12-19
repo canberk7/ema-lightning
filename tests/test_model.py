@@ -41,6 +41,13 @@ def test_decoder_upsamples_with_pytorch_kernel_on_cpu(decoder, monkeypatch):
     assert torch.allclose(audio, decoder(z, lengths), atol=1e-6)
 
 
+def test_upsample_matches_conv_transpose_on_unbatched_input():
+    torch.manual_seed(0)
+    up = Upsample(8, 4, 4, 2, padding=1).eval()
+    x = torch.randn(8, 20)
+    assert torch.equal(up(x), nn.ConvTranspose1d.forward(up, x))
+
+
 def test_decoder_upsampling_follows_cpu_autocast(decoder, monkeypatch):
     z, lengths = torch.randn(2, 64, 17), torch.tensor([17, 11])
     with torch.autocast("cpu", dtype=torch.bfloat16):

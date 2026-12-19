@@ -25,7 +25,7 @@ class Upsample(nn.ConvTranspose1d):
     """
 
     def forward(self, x, output_size=None):
-        if x.device.type != "cpu" or output_size is not None or self.groups != 1:
+        if x.device.type != "cpu" or x.dim() != 3 or output_size is not None or self.groups != 1:
             return super().forward(x, output_size)
         (k,), (s,), (p,), (o,), (d,) = self.kernel_size, self.stride, self.padding, self.output_padding, self.dilation
         weight = self.weight.to(x.dtype)  # as autocast would
