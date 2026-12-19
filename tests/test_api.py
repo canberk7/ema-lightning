@@ -127,6 +127,20 @@ def test_cancel_before_the_first_chunk_submits_nothing(tts, monkeypatch):
     assert list(stream) == [] and submitted == []
 
 
+def test_a_failed_start_ends_the_stream(tts, monkeypatch):
+    submitted = []
+
+    def fail(*a, **k):
+        submitted.append(a)
+        raise RuntimeError("no queue")
+
+    monkeypatch.setattr(tts._playhead, "submit", fail)
+    stream = tts.stream(TEXT, seed=0)
+    with pytest.raises(RuntimeError):
+        next(stream)
+    assert list(stream) == [] and len(submitted) == 1
+
+
 def test_cancel_and_close_are_idempotent_and_with_closes(tts):
     stream = tts.stream(LONG, seed=0)
     assert next(stream).size > 0

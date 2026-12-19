@@ -102,10 +102,12 @@ class Stream:
 
     The text is submitted when the first chunk is asked for. `cancel()` stops the stream from any thread:
     the rest of the text's work is dropped, and a thread waiting for a chunk wakes and the iteration ends.
+    An error ends the stream too. Get one from `EMA.stream()`; it is not meant to be built directly.
     """
 
-    def __init__(self, submit, sample_rate):
-        self._submit, self._resampler = submit, Resampler(sample_rate)
+    def __init__(self, start, sample_rate):
+        """`start` gives the scheduler request and is called once, when the first chunk is asked for."""
+        self._start, self._resampler = start, Resampler(sample_rate)
         self._request, self._over, self._cancelled = None, False, False
         self._lock = threading.Lock()
 
@@ -116,7 +118,9 @@ class Stream:
         if self._over or self._cancelled:
             raise StopIteration
         if self._request is None:
-            request = self._submit()
+            self._over = True  # a failed start ends the stream; it is never submitted twice
+            request = self._start()
+            self._over = False
             with self._lock:
                 self._request = request
                 if self._cancelled:  # cancelled while submitting

@@ -131,8 +131,9 @@ with ThreadPoolExecutor(max_workers=len(texts)) as pool:
 ```
 
 In a server it's the same idea: one `EMA` per process, and one `stream()` call per
-connection. This example needs FastAPI and an ASGI server such as Uvicorn. It
-illustrates sending audio chunks, not production disconnect handling:
+connection. This example needs FastAPI and an ASGI server such as Uvicorn. If the
+caller hangs up, sending fails and leaving the `with` block drops the rest of the
+text's work:
 
 ```python
 from fastapi import FastAPI, WebSocket
@@ -148,8 +149,9 @@ tts = EMA().lightning()                         # one model for every connection
 async def speak(ws: WebSocket):
     await ws.accept()
     text = await ws.receive_text()
-    async for chunk in iterate_in_threadpool(tts.stream(text)):
-        await ws.send_bytes(chunk.tobytes())    # float32 PCM, 48 kHz, mono
+    with tts.stream(text) as chunks:
+        async for chunk in iterate_in_threadpool(chunks):
+            await ws.send_bytes(chunk.tobytes())    # float32 PCM, 48 kHz, mono
     await ws.close()
 ```
 
