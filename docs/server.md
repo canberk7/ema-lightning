@@ -43,9 +43,9 @@ Every setting is an environment variable and a flag of the same name:
 | `EMA_DEVICE` | `auto` | `auto`, `cpu`, `cuda`, `cuda:1`, ... |
 | `EMA_LIGHTNING` | on with CUDA | The CUDA fast path, `lightning()` |
 | `EMA_BATCH_SIZE` | measured | Batch size for `lightning()`; see `best_batch_size()` |
-| `EMA_SAMPLE_RATE` | `24000` | Sample rate when a request does not ask for one: 48000, 24000, 16000 or 8000 |
+| `EMA_SAMPLE_RATE` | `24000` | Sample rate when a request does not ask for one: 48000, 24000, 16000 or 8000. `pcm` stays at 24000, OpenAI's rate, since it has no header |
 | `EMA_MAX_INPUT_CHARS` | `4096` | Longest accepted `input` |
-| `EMA_MAX_STREAMS` | 64 on CUDA, 8 on a CPU | Requests in progress at once; past it the server answers 429 |
+| `EMA_MAX_STREAMS` | 64 on CUDA, 8 on a CPU | Requests in progress at once, until the client has read the last byte; past it the server answers 429 |
 | `EMA_API_KEY` | off | Require `Authorization: Bearer <key>` for speech |
 | `EMA_CORS_ORIGINS` | off | Comma-separated origins allowed to call from a browser, or `*` |
 | `EMA_WARMUP` | on | Speak a few sentences before reporting ready |
@@ -83,7 +83,7 @@ list models and voices without one.
 | `response_format` | `mp3` (default), `opus`, `aac`, `flac`, `wav` or `pcm` |
 | `speed` | 0.25 to 4, default 1 |
 | `stream_format` | `audio` (default) or `sse` |
-| `sample_rate` | Extension: 48000, 24000, 16000 or 8000; default `EMA_SAMPLE_RATE` |
+| `sample_rate` | Extension: 48000, 24000, 16000 or 8000; default 24000 for `pcm`, `EMA_SAMPLE_RATE` for the rest |
 | `seed` | Extension: a non-negative integer for repeatable audio; default random |
 
 | Format | Content-Type | Notes |
@@ -98,7 +98,8 @@ list models and voices without one.
 Without PyAV, `mp3`, `opus`, `aac` and `flac` come back as WAV with
 `Content-Type: audio/wav`, and the server logs it once. Clients that read the
 Content-Type (Open WebUI, LiveKit) play it as is. With `EMA_STRICT_FORMATS=on`
-the request fails with 400 instead.
+the request fails with 400 instead, and so does an SSE request, whose events
+cannot say that the audio is WAV.
 
 With `stream_format: "sse"` the body is `text/event-stream`: one
 `data: {"type": "speech.audio.delta", "audio": "<base64>"}` event per chunk of
@@ -119,6 +120,7 @@ and come before any audio.
 | 401 | `EMA_API_KEY` is set and the request has no key or a wrong one |
 | 429 | `EMA_MAX_STREAMS` requests are already in progress |
 | 503 | Still warming up |
+| 500 | The model failed before any audio; the server log has the details |
 
 A failure after the audio has started ends the response early and is logged.
 
@@ -154,7 +156,7 @@ from pipecat.services.openai.tts import OpenAITTSService
 tts = OpenAITTSService(base_url="http://127.0.0.1:8000/v1", api_key="x", voice="alloy")
 ```
 
-Pipecat sends `pcm` and expects 24 kHz, the server's default. It only accepts
+Pipecat sends `pcm` and expects 24 kHz, which `pcm` always is unless a request asks otherwise. It only accepts
 OpenAI's voice names; every one of them is EMA's voice.
 
 ### Dograh
@@ -173,7 +175,7 @@ tts = openai.TTS(base_url="http://127.0.0.1:8000/v1", api_key="x", model="ema-li
 ```
 
 LiveKit asks for SSE for any model other than `tts-1` and `tts-1-hd`; both work.
-Raw `pcm` is not resampled by LiveKit, so keep it at 24 kHz.
+LiveKit plays raw `pcm` at 24 kHz, which is what the server sends.
 
 ### Home Assistant
 

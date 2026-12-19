@@ -3,6 +3,8 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from .config import SAMPLE_RATES
+
 
 class Voice(BaseModel):
     id: str
@@ -20,7 +22,7 @@ class SpeechRequest(BaseModel):
     response_format: Literal["mp3", "opus", "aac", "flac", "wav", "pcm"] = "mp3"
     speed: float = Field(1.0, ge=0.25, le=4.0)
     stream_format: Literal["audio", "sse"] = "audio"
-    sample_rate: Literal[48000, 24000, 16000, 8000] | None = None  # extension; None is the server's setting
+    sample_rate: Literal[SAMPLE_RATES] | None = None  # extension; None is 24000 for pcm, else the server's setting
     seed: int | None = Field(None, ge=0)  # extension; None is random
 
 

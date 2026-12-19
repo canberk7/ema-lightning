@@ -1,7 +1,8 @@
 """From EMA's blocking streams to asyncio: one bounded thread pool, one asyncio.Queue per stream.
 
 Each stream runs in a thread of the pool: it iterates `tts.stream(...)`, encodes every chunk and hands the
-bytes to the event loop. The pool has one thread per allowed stream, so a stream never waits for a thread;
+bytes to the event loop. A slot is held until both the thread and the response are done, so the limit counts
+requests in progress (and bounds the audio buffered for slow readers), and a stream never waits for a thread;
 past the limit, `open()` refuses at once (429) instead of queueing.
 """
 import asyncio
@@ -17,11 +18,17 @@ class Busy(Exception):
     """Every stream slot is taken."""
 
 
-class LiveSpeech:
-    """One request's encoded audio as it is made. `cancel()` drops the rest of its work."""
+class StreamFailed(Exception):
+    """The stream failed before its first audio; the cause is chained."""
 
-    def __init__(self, stream, queue):
-        self._stream, self._queue = stream, queue
+
+class LiveSpeech:
+    """One request's encoded audio as it is made. `cancel()` drops the rest of its work; `close()` also gives
+    back the response's hold on the slot."""
+
+    def __init__(self, stream, queue, release):
+        self._stream, self._queue, self._release = stream, queue, release
+        self._holds = 2  # the worker thread and the response
         self._first = None
         self.started = time.perf_counter()
         self.first_at = self.done_at = None
@@ -65,6 +72,17 @@ class LiveSpeech:
         self._finish()
         self._stream.cancel()
 
+    def close(self):
+        """The response is over: cancel what is left and let go of the slot once the worker is done too."""
+        self.cancel()
+        self.let_go()
+
+    def let_go(self):
+        """Called once by the worker's end and once by close(), both on the event loop."""
+        self._holds -= 1
+        if self._holds == 0:
+            self._release()
+
 
 class SpeechStreamer:
     def __init__(self, tts, max_streams):
@@ -72,14 +90,15 @@ class SpeechStreamer:
         self._pool = ThreadPoolExecutor(max_workers=max_streams, thread_name_prefix="ema-stream")
 
     async def open(self, text, encoder, speed=1.0, seed=None, sample_rate=24000):
-        """Start one stream and wait for its first bytes. Raises Busy at the limit and ValueError for bad
-        settings (both before any work), or whatever the stream raised before its first audio."""
+        """Start one stream and wait for its first bytes. Raises Busy at the limit and ValueError or TypeError
+        for bad settings (both before any work), or StreamFailed when the stream fails before its first audio.
+        The caller must close() the returned speech."""
         if self.active >= self.limit:
             raise Busy
         stream = self.tts.stream(text, speed=speed, seed=seed, sample_rate=sample_rate)
         loop = asyncio.get_running_loop()
         queue = asyncio.Queue()
-        speech = LiveSpeech(stream, queue)
+        speech = LiveSpeech(stream, queue, self._release)
 
         def put(item):
             try:
@@ -89,15 +108,18 @@ class SpeechStreamer:
 
         self.active += 1
         future = loop.run_in_executor(self._pool, _pump, stream, encoder, speech, put)
-        future.add_done_callback(self._release)
+        future.add_done_callback(lambda _: speech.let_go())
         try:
             await speech.prime()
+        except Exception as error:
+            speech.close()
+            raise StreamFailed(str(error)) from error
         except BaseException:
-            speech.cancel()
+            speech.close()
             raise
         return speech
 
-    def _release(self, _):
+    def _release(self):
         self.active -= 1
 
     def shutdown(self):

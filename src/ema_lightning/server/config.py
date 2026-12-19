@@ -1,6 +1,8 @@
 """Server settings: environment variables, overridden by command-line flags of the same name."""
 import os
 from dataclasses import dataclass, fields
+from types import UnionType
+from typing import get_args, get_origin
 
 SAMPLE_RATES = (48000, 24000, 16000, 8000)  # EMA's sample rates
 LOG_LEVELS = ("critical", "error", "warning", "info", "debug")
@@ -47,7 +49,7 @@ class ServerConfig:
         for f in fields(cls):
             raw = env.get(f"EMA_{f.name.upper()}")
             if raw is not None and raw.strip() != "":
-                values[f.name] = _parse(f.name, raw.strip())
+                values[f.name] = _parse(f, raw.strip())
         values.update({k: v for k, v in overrides.items() if v is not None})
         return cls(**values)
 
@@ -56,19 +58,21 @@ class ServerConfig:
         return self.max_streams or (64 if device_type == "cuda" else 8)
 
 
-def _parse(name, raw):
-    if name in ("port", "batch_size", "sample_rate", "max_input_chars", "max_streams"):
+def _parse(field, raw):
+    """An environment value read as its field's type (`int | None` as int, and so on)."""
+    name = f"EMA_{field.name.upper()}"
+    kind = next(t for t in (get_args(field.type) if isinstance(field.type, UnionType) else (field.type,))
+                if t is not type(None))
+    if kind is bool:
+        return parse_bool(raw, name)
+    if kind is int:
         try:
             return int(raw)
         except ValueError:
-            raise ValueError(f"EMA_{name.upper()} must be an integer, not {raw!r}") from None
-    if name in ("lightning", "warmup", "strict_formats"):
-        return parse_bool(raw, f"EMA_{name.upper()}")
-    if name == "cors_origins":
+            raise ValueError(f"{name} must be an integer, not {raw!r}") from None
+    if get_origin(kind) is tuple:
         return parse_origins(raw)
-    if name == "log_level":
-        return raw.lower()
-    return raw
+    return raw.lower() if field.name == "log_level" else raw
 
 
 def parse_bool(raw, name="value"):

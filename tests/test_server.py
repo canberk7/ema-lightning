@@ -186,6 +186,12 @@ def test_strict_formats_refuse_mp3_without_pyav(ema, monkeypatch):
         assert_error(speak(c), 400, "response_format", "invalid_request_error")
 
 
+def test_sse_refuses_the_wav_fallback(client, monkeypatch):
+    monkeypatch.setitem(sys.modules, "av", None)
+    assert_error(speak(client, stream_format="sse"), 400, "response_format")
+    assert speak(client, response_format="wav", stream_format="sse").status_code == 200
+
+
 def test_sse_carries_the_same_audio(client):
     audio = speak(client, response_format="pcm", seed=4).content
     r = speak(client, response_format="pcm", seed=4, stream_format="sse")
@@ -202,9 +208,13 @@ def test_settings_reach_the_stream(ema):
     assert spy.calls == [dict(speed=1.5, seed=9, sample_rate=16000), dict(speed=1.0, seed=None, sample_rate=24000)]
 
 
-def test_server_sample_rate_is_the_default(ema):
+def test_server_sample_rate_is_the_default_except_for_pcm(ema):
     with TestClient(create_app(ema, ServerConfig(warmup=False, sample_rate=16000))) as c:
-        assert speak(c, response_format="pcm").headers["content-type"] == "audio/pcm;rate=16000"
+        with wave.open(io.BytesIO(speak(c, response_format="wav").content)) as w:
+            assert w.getframerate() == 16000
+        # pcm has no header; OpenAI clients play it at 24 kHz whatever the server's setting
+        assert speak(c, response_format="pcm").headers["content-type"] == "audio/pcm;rate=24000"
+        assert speak(c, response_format="pcm", sample_rate=8000).headers["content-type"] == "audio/pcm;rate=8000"
 
 
 def test_voice_and_model_are_free(client):
@@ -314,6 +324,63 @@ def test_429_at_the_stream_limit():
     second, first = asyncio.run(run())
     assert assert_error(second, 429, kind="rate_limit_error")["code"] == "rate_limit_exceeded"
     assert first.status_code == 200 and len(first.content) == 2 * 2400
+
+
+def test_a_failing_stream_is_a_logged_500(caplog):
+    class Broken:
+        def stream(self, text, **kwargs):
+            return self
+
+        def __iter__(self):
+            return self
+
+        def __next__(self):
+            raise ValueError("internal shape mismatch")
+
+        def cancel(self):
+            pass
+
+    app = create_app(Broken(), FAST)
+    with TestClient(app) as c:
+        error = assert_error(speak(c, response_format="pcm"), 500, kind="server_error")
+        assert "shape" not in error["message"]
+        assert app.state.ema.streamer.active == 0
+    assert any("before its first audio" in m for m in caplog.messages)
+
+
+def test_a_slow_reader_keeps_its_slot():
+    held = Held()
+    held.release.set()  # the stream itself is done at once
+    app = create_app(held, ServerConfig(warmup=False, max_streams=1))
+    scope = {"type": "http", "asgi": {"version": "3.0", "spec_version": "2.4"}, "http_version": "1.1",
+             "method": "POST", "scheme": "http", "path": "/v1/audio/speech", "raw_path": b"/v1/audio/speech",
+             "query_string": b"", "root_path": "", "client": ("127.0.0.1", 1), "server": ("test", 80),
+             "headers": [(b"host", b"test"), (b"content-type", b"application/json")]}
+    request = json.dumps({"input": TEXT, "response_format": "pcm"}).encode()
+
+    async def run():
+        reading = asyncio.Event()
+        unblock = asyncio.Event()
+
+        async def receive():
+            return {"type": "http.request", "body": request, "more_body": False}
+
+        async def send(message):
+            if message["type"] == "http.response.body" and message.get("body"):
+                reading.set()
+                await unblock.wait()  # a client that does not read
+
+        async with served(app) as c:
+            slow = asyncio.create_task(app(scope, receive, send))
+            await reading.wait()
+            await asyncio.sleep(0.1)  # the stream's worker has finished by now
+            refused = await c.post("/v1/audio/speech", json={"input": TEXT, "response_format": "pcm"})
+            unblock.set()
+            await slow
+            assert app.state.ema.streamer.active == 0
+            return refused
+
+    assert_error(asyncio.run(run()), 429)
 
 
 # Hanging up

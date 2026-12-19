@@ -16,11 +16,12 @@ from .. import __version__
 from .config import ServerConfig
 from .encoders import FormatUnavailable, encoder_for
 from .protocol import OpenAIError, SpeechRequest, busy, from_validation, invalid, not_ready, unauthorized
-from .streaming import Busy, SpeechStreamer
+from .streaming import Busy, SpeechStreamer, StreamFailed
 
 log = logging.getLogger("ema_lightning.server")
 
 MODEL = "ema-lightning"
+PCM_RATE = 24000  # OpenAI's pcm; clients play it at this rate without reading Content-Type
 VOICE = {"id": "ema", "name": "EMA (Türkçe)"}
 WARMUP = (
     "Merhaba.",
@@ -41,7 +42,7 @@ class _State:
 
 
 class _SpeechResponse(StreamingResponse):
-    """A streaming response that cancels its stream however it ends: done, failed or hung up."""
+    """A streaming response that closes its stream however it ends: done, failed or hung up."""
 
     def __init__(self, content, speech, on_close, **kwargs):
         super().__init__(content, **kwargs)
@@ -51,7 +52,7 @@ class _SpeechResponse(StreamingResponse):
         try:
             await super().__call__(scope, receive, send)
         finally:
-            self.speech.cancel()
+            self.speech.close()
             self.on_close()
 
 
@@ -144,20 +145,22 @@ def create_app(tts=None, config=None):
             raise invalid("input must not be empty", "input")
         if len(text) > config.max_input_chars:
             raise invalid(f"input must be at most {config.max_input_chars} characters", "input", "string_too_long")
-        rate = body.sample_rate or config.sample_rate
+        sse = body.stream_format == "sse"
+        rate = body.sample_rate or (PCM_RATE if body.response_format == "pcm" else config.sample_rate)
         try:
-            encoder = encoder_for(body.response_format, rate, config.strict_formats)
+            # SSE events carry no Content-Type, so a WAV fallback would go unnoticed there
+            encoder = encoder_for(body.response_format, rate, config.strict_formats or sse)
         except FormatUnavailable as error:
             raise invalid(str(error), "response_format", "unsupported_format") from None
         try:
             live = await state.streamer.open(text, encoder, speed=body.speed, seed=body.seed, sample_rate=rate)
         except Busy:
             raise busy(state.streamer.limit) from None
-        except (ValueError, TypeError) as error:
+        except (ValueError, TypeError) as error:  # settings EMA refused before any work
             raise invalid(str(error)) from None
-        except Exception as error:
+        except StreamFailed:
             log.exception("speech failed before its first audio")
-            raise OpenAIError(500, f"speech failed: {error}", "server_error") from None
+            raise OpenAIError(500, "speech failed before any audio; see the server log", "server_error") from None
 
         def done():
             first = (live.first_at - live.started) * 1000
@@ -166,7 +169,6 @@ def create_app(tts=None, config=None):
                      encoder.format, rate, first, total, live.samples / rate,
                      " (hung up)" if live.cancelled else "")
 
-        sse = body.stream_format == "sse"
         content = _sse(live) if sse else _audio(live)
         media_type = "text/event-stream" if sse else encoder.media_type
         return _SpeechResponse(content, live, done, media_type=media_type, headers=STREAM_HEADERS)
