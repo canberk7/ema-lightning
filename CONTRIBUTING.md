@@ -130,6 +130,7 @@ The release tag must match the version, as for PyPI. Pull requests that touch th
 package or `docker/` build both images and test the CPU image without pushing.
 GitHub creates the package private on the first push: make it public once under the
 owner's Packages, `ema-lightning-server`, Package settings, Change visibility.
+Until then the last step of the Docker workflow fails; re-run it afterwards.
 
 Contributions are Apache-2.0. Keep weights, audio, environments and credentials
 out of Git.
