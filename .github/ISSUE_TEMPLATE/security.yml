@@ -1,0 +1,15 @@
+name: Security contact request
+description: Ask for a private way to report a vulnerability. Do not post details here.
+labels: [security]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Do not describe the vulnerability in this issue. Ask for a private contact and the maintainer will reply.
+  - type: input
+    id: contact
+    attributes:
+      label: How can the maintainer reach you privately?
+      description: A GitHub handle you can be messaged on is enough.
+    validations:
+      required: true

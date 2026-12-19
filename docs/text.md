@@ -47,8 +47,7 @@ These come from fallback's rules, which are documented in
 - **Initialisms it does not know are read as words.** `KKTC` is read as "kktc".
   Write the letters as said (`ke ke te ce`) when it matters.
 - **Ordinals depend on the normalizer-tr release.** `3. kat` is read as
-  "üçüncü kat" by the release named in [compatibility](compatibility.md), but older
-  0.x releases read it as "üç. kat". Write
+  "üçüncü kat" by 0.9 and later, but by 0.6 to 0.8 as "üç. kat". Write
   `üçüncü kat` when the ordinal matters.
 - **Characters with no Turkish name are read as Unicode codes.** `🫠` is read as
   "unikod u artı bir fe a e sıfır".
