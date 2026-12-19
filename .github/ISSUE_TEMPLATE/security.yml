@@ -1,6 +1,5 @@
 name: Security contact request
 description: Ask for a private way to report a vulnerability. Do not post details here.
-labels: [security]
 body:
   - type: markdown
     attributes:
