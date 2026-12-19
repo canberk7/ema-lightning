@@ -40,7 +40,7 @@ and report healthy once `/ready` answers.
 
 | Tag | Image |
 |---|---|
-| `cpu`, `latest`, `<version>-cpu` | CPU only, linux/amd64 and linux/arm64 |
+| `cpu`, `latest`, `<version>-cpu` | CPU only, linux/amd64 |
 | `cuda`, `<version>-cuda` | NVIDIA GPU, linux/amd64, CUDA 12.9, with `lightning()` and `torch.compile` |
 
 ```sh

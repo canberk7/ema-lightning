@@ -85,7 +85,6 @@ jobs:
           fi
           echo "version=${version}" >> "${GITHUB_OUTPUT}"
           echo "image=ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/ema-lightning-server" >> "${GITHUB_OUTPUT}"
-      - uses: docker/setup-qemu-action@v4
       - uses: docker/setup-buildx-action@v4
       - uses: docker/login-action@v4
         with:
@@ -107,7 +106,7 @@ jobs:
         with:
           context: .
           file: docker/cpu.Dockerfile
-          platforms: linux/amd64,linux/arm64
+          platforms: linux/amd64
           push: true
           labels: |
             org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}

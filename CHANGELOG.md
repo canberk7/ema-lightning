@@ -19,7 +19,7 @@ Entries that change how text is read or alter a default carry a **Breaking** or
   (PyAV). Open WebUI, Dograh, Pipecat, LiveKit Agents and Home Assistant use it
   by changing their base URL. See [docs/server.md](docs/server.md).
 - Docker images of the server, `ghcr.io/canberk7/ema-lightning-server:cpu`
-  (linux/amd64, linux/arm64) and `:cuda`, with the weights inside, and a
+  (linux/amd64) and `:cuda`, with the weights inside, and a
   `docker/compose.yaml` that runs it with Open WebUI.
 
 ## 1.2.0

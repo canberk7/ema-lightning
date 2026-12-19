@@ -1,4 +1,5 @@
-# EMA Lightning OpenAI-compatible speech server, CPU image (linux/amd64, linux/arm64).
+# EMA Lightning OpenAI-compatible speech server, CPU image (linux/amd64). linux/arm64 waits for aarch64 wheels of
+# normalizer-tr, which has none on PyPI yet.
 # Build from the repository root: docker build -f docker/cpu.Dockerfile -t ema-lightning-server:cpu .
 FROM python:3.12-slim
 
