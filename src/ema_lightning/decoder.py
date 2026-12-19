@@ -25,7 +25,8 @@ def _upsample(up, x):
     if x.device.type != "cpu":
         return up(x)
     (k,), (s,), (p,), (o,), (d,) = up.kernel_size, up.stride, up.padding, up.output_padding, up.dilation
-    y = torch.ops.aten.slow_conv_transpose2d(x.unsqueeze(2), up.weight.unsqueeze(2), (1, k), up.bias,
+    weight, bias = up.weight.to(x.dtype), None if up.bias is None else up.bias.to(x.dtype)  # as autocast would
+    y = torch.ops.aten.slow_conv_transpose2d(x.unsqueeze(2), weight.unsqueeze(2), (1, k), bias,
                                              (1, s), (0, p), (0, o), (1, d))
     return y.squeeze(2)
 
