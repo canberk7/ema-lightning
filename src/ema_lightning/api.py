@@ -7,9 +7,11 @@
         play(chunk)
 """
 import json
+import logging
 import os
 import random
 import statistics
+import threading
 import time
 import warnings
 from dataclasses import dataclass, field
@@ -28,10 +30,41 @@ from .graphs import Graphs
 from .model import load_acoustic
 from .scheduler import DONE, Playhead
 
+log = logging.getLogger(__name__)
+
 REPO = "canberkkkkkk/ema-lightning"
 PROBE = "Bugün hava çok güzel, yarın da yağmur yağacakmış; toplantı öğleden sonra başlayacak."
 FPS = 25  # frames per second of the acoustic model
-CACHE = Path(os.environ.get("XDG_CACHE_HOME", Path.home() / ".cache")) / "ema_lightning" / "batch_size_v2.json"
+
+
+def _cache_root():
+    if os.name == "nt":
+        return Path(os.environ.get("LOCALAPPDATA") or Path.home() / "AppData" / "Local")
+    return Path(os.environ.get("XDG_CACHE_HOME", Path.home() / ".cache"))
+
+
+CACHE = _cache_root() / "ema_lightning" / "batch_size_v2.json"
+
+
+def _read_cache():
+    """The cached batch sizes; an unreadable or corrupt file counts as empty."""
+    try:
+        data = json.loads(CACHE.read_text())
+    except (OSError, ValueError):
+        return {}
+    return data if isinstance(data, dict) else {}
+
+
+def _write_cache(data):
+    """Best effort: write to a temporary file and rename it, so a reader never sees half a file."""
+    tmp = CACHE.with_name(f"{CACHE.name}.{os.getpid()}.{threading.get_ident()}.tmp")
+    try:
+        CACHE.parent.mkdir(parents=True, exist_ok=True)
+        tmp.write_text(json.dumps(data))
+        os.replace(tmp, CACHE)
+    except OSError as error:
+        log.warning("could not cache the batch size in %s: %s", CACHE, error)
+        tmp.unlink(missing_ok=True)
 
 
 @dataclass(frozen=True)
@@ -50,7 +83,7 @@ class Word:
 class Speech:
     """One spoken text: float32 audio in [-1, 1] at sample_rate, the seed that made it, and its words' times."""
 
-    audio: np.ndarray = field(repr=False)
+    audio: np.ndarray = field(repr=False, compare=False)  # read-only; compare=False since arrays have no scalar ==
     sample_rate: int
     duration: float
     seed: int
@@ -110,8 +143,8 @@ class EMA:
         first = statistics.median(self._first_audio() for _ in range(5))
         timings = [self._timed_probe() for _ in range(5)]
         ms, seconds = statistics.median(t for t, _ in timings), timings[0][1]
-        print(f"EMA Lightning ready: {graphs.count} graphs built in {built:.1f} s, first audio in {first:.1f} ms, "
-              f"a {seconds:.1f} s sentence in {ms:.1f} ms, batch size {size}")
+        log.info("EMA Lightning ready: %d graphs built in %.1f s, first audio in %.1f ms, "
+                 "a %.1f s sentence in %.1f ms, batch size %d", graphs.count, built, first, seconds, ms, size)
         return self
 
     def best_batch_size(self):
@@ -119,21 +152,26 @@ class EMA:
         if self._batch_size:
             return self._batch_size
         key = torch.cuda.get_device_name(self.device) if self.device.type == "cuda" else f"cpu-{os.cpu_count()}"
-        cached = json.loads(CACHE.read_text()) if CACHE.exists() else {}
-        if key not in cached:
-            sizes = (1, 2, 4, 8, 16, 32, 64, 128) if self.device.type == "cuda" else (1, 2, 4, 8)
-            rates = {}
-            for size in sizes:
-                try:
-                    rates[size] = self._throughput(size)
-                except torch.cuda.OutOfMemoryError:
-                    torch.cuda.empty_cache()
-                    break
-            cached[key] = min(s for s, r in rates.items() if r >= 0.9 * max(rates.values()))
-            CACHE.parent.mkdir(parents=True, exist_ok=True)
-            CACHE.write_text(json.dumps(cached))
-        self._batch_size = cached[key]
+        cached = _read_cache()
+        size = cached.get(key)
+        if isinstance(size, bool) or not isinstance(size, int) or size < 1:
+            size = self._measure_batch_size()
+            _write_cache({**cached, key: size})
+        self._batch_size = size
         return self._batch_size
+
+    def _measure_batch_size(self):
+        sizes = (1, 2, 4, 8, 16, 32, 64, 128) if self.device.type == "cuda" else (1, 2, 4, 8)
+        rates = {}
+        for size in sizes:
+            try:
+                rates[size] = self._throughput(size)
+            except torch.cuda.OutOfMemoryError:
+                torch.cuda.empty_cache()
+                break
+        if not rates:  # even one sentence did not fit: nothing smaller exists
+            return 1
+        return min(s for s, r in rates.items() if r >= 0.9 * max(rates.values()))
 
     def say(self, text, speed=1.0, seed=None, sample_rate=RATE, path=None):
         """Speech for one text, or a list of Speech for a list of texts (batched)."""
@@ -147,9 +185,15 @@ class EMA:
             return speech
         texts = _texts(text)
         seeds = [_seed(seed) for _ in texts]
-        requests = [self._submit(t, speed, s) for t, s in zip(texts, seeds, strict=True)]
-        out = [_speech(list(self._receive(r, sample_rate)), sample_rate, s, _words(r.pieces))
-               for r, s in zip(requests, seeds, strict=True)]
+        requests = []
+        try:
+            for t, s in zip(texts, seeds, strict=True):
+                requests.append(self._submit(t, speed, s))
+            out = [_speech(list(self._receive(r, sample_rate)), sample_rate, s, _words(r.pieces))
+                   for r, s in zip(requests, seeds, strict=True)]
+        finally:  # a failure part way must not leave the others queued for work nobody will collect
+            for r in requests:
+                r.cancel()
         if path is not None:
             Path(path).mkdir(parents=True, exist_ok=True)
             width = len(str(max(len(out) - 1, 0)))
@@ -246,7 +290,7 @@ def _check(speed, seed, sample_rate):
         raise ValueError("speed must be a number from 0.25 to 4")
     if seed is not None and (isinstance(seed, bool) or not isinstance(seed, int) or seed < 0):
         raise ValueError("seed must be a non-negative integer")
-    if sample_rate not in RATES:
+    if isinstance(sample_rate, bool) or not isinstance(sample_rate, int) or sample_rate not in RATES:
         raise ValueError(f"sample_rate must be one of {RATES}")
 
 
@@ -262,6 +306,7 @@ def _seed(seed):
 
 def _speech(chunks, sample_rate, seed, words=()):
     audio = np.concatenate(chunks).astype(np.float32) if chunks else np.zeros(0, np.float32)
+    audio.flags.writeable = False
     return Speech(audio, sample_rate, len(audio) / sample_rate, seed, words)
 
 
