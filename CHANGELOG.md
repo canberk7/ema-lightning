@@ -29,6 +29,10 @@ Entries that change how text is read or alter a default carry a **Breaking** or
   (`"5 " * 3799`): a `limit_exceeded` from normalizer-tr splits the block
   (preferably after a sentence end) and retries. Fallbacks to the raw text are
   logged.
+- Fixed: on a CPU, the first stream of a sentence no longer pauses for up to 1.5 s
+  after its first second. The decoder's upsampling skips oneDNN, which spent up
+  to half a second per layer the first time it saw a window length. The audio
+  is unchanged ([#23](https://github.com/canberk7/ema-lightning/issues/23)).
 
 ## 1.1.2
 

@@ -14,6 +14,22 @@ def _keep(x, length):
     return x if length is None else x * (torch.arange(x.shape[-1], device=x.device) < length[:, None])[:, None]
 
 
+def _upsample(up, x):
+    """A transposed convolution; on a CPU, with PyTorch's own kernel instead of oneDNN.
+
+    oneDNN's strided transposed convolution spends up to half a second on each layer the first time it sees an
+    input length (many lengths, any thread count above one), so the first stream of a sentence stalled after its
+    first second. PyTorch's kernel has no such cost, is as fast here, and makes the same audio. It is called
+    directly, as a 2-D kernel of height one, so oneDNN stays on for everything else in every thread.
+    """
+    if x.device.type != "cpu":
+        return up(x)
+    (k,), (s,), (p,), (o,), (d,) = up.kernel_size, up.stride, up.padding, up.output_padding, up.dilation
+    y = torch.ops.aten.slow_conv_transpose2d(x.unsqueeze(2), up.weight.unsqueeze(2), (1, k), up.bias,
+                                             (1, s), (0, p), (0, o), (1, d))
+    return y.squeeze(2)
+
+
 class ResBlock(nn.Module):
     def __init__(self, ch, k, dilations):
         super().__init__()
@@ -45,7 +61,7 @@ class Decoder(nn.Module):
         length = lengths
         x = _keep(self.pre(_keep(z, length)), length)
         for i, up in enumerate(self.ups):
-            x = up(F.leaky_relu(x, 0.1))
+            x = _upsample(up, F.leaky_relu(x, 0.1))
             if length is not None:
                 length = (length - 1) * up.stride[0] - 2 * up.padding[0] + up.kernel_size[0]
             x = _keep(x, length)
