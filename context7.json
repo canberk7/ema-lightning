@@ -1,0 +1,7 @@
+{
+  "$schema": "https://context7.com/schema/context7.json",
+  "projectTitle": "EMA Lightning",
+  "description": "Tiny, fast and accurate Turkish text to speech for Python.",
+  "folders": ["docs", "src"],
+  "excludeFolders": ["tests", "benches", ".github"]
+}

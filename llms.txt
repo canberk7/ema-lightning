@@ -1,0 +1,21 @@
+# EMA Lightning
+
+> Tiny, fast and accurate Turkish text to speech for Python (PyTorch, CPython 3.11+). Public API: `EMA`, `Speech`, `Word`. Text is normalized by normalizer-tr.
+
+## Docs
+
+- [README](https://github.com/canberk7/ema-lightning/blob/main/README.md): install and quick start
+- [API reference](https://github.com/canberk7/ema-lightning/blob/main/docs/api.md): `EMA.say()`, `EMA.stream()`, `lightning()`, `Speech`, `Word`
+- [Text](https://github.com/canberk7/ema-lightning/blob/main/docs/text.md): how text becomes speech, with examples and limits
+- [Compatibility](https://github.com/canberk7/ema-lightning/blob/main/docs/compatibility.md): normalizer-tr versions and reading changes
+- [Many callers](https://github.com/canberk7/ema-lightning/blob/main/docs/scheduling.md): the Playhead scheduler
+- [Performance](https://github.com/canberk7/ema-lightning/blob/main/PERFORMANCE.md): measurements and caveats
+- [Changelog](https://github.com/canberk7/ema-lightning/blob/main/CHANGELOG.md)
+
+## Project
+
+- [AGENTS.md](https://github.com/canberk7/ema-lightning/blob/main/AGENTS.md): commands, invariants and file map
+- [CONTRIBUTING.md](https://github.com/canberk7/ema-lightning/blob/main/CONTRIBUTING.md)
+- [SECURITY.md](https://github.com/canberk7/ema-lightning/blob/main/SECURITY.md)
+- [Model on Hugging Face](https://huggingface.co/canberkkkkkk/ema-lightning)
+- [normalizer-tr](https://github.com/erdemtuna/normalizer-tr): the text frontend; report wrong readings there

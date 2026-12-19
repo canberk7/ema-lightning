@@ -161,9 +161,9 @@ A frozen dataclass.
 | `seed` | The seed that produced it; pass it back to reproduce the audio (to within floating-point rounding when other work shares the GPU) |
 | `words` | A tuple of `Word` timings in spoken order; empty if there are no spoken words |
 
-## `Word`
+## `Word(text, start, end)`
 
-A frozen dataclass with `text` as spoken after normalization, and `start` and `end`
+A frozen dataclass, exported from `ema_lightning`, with `text` as spoken after normalization, and `start` and `end`
 times in seconds from the start of the audio.
 
 ### Word timings
