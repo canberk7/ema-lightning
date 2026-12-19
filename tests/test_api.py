@@ -141,6 +141,30 @@ def test_a_failed_start_ends_the_stream(tts, monkeypatch):
     assert list(stream) == [] and len(submitted) == 1
 
 
+def test_an_interrupt_while_waiting_ends_the_stream_and_drops_its_work(tts):
+    stream = tts.stream(" ".join([LONG] * 4), seed=0)
+    assert next(stream).size > 0
+    request = stream._request
+
+    class Interrupted:
+        """The outbox, but the next get() is Ctrl+C."""
+
+        def __init__(self, outbox):
+            self.outbox, self.put, self.interrupted = outbox, outbox.put, False
+
+        def get(self):
+            if not self.interrupted:
+                self.interrupted = True
+                raise KeyboardInterrupt
+            return self.outbox.get()
+
+    request.outbox = Interrupted(request.outbox)
+    with pytest.raises(KeyboardInterrupt):
+        next(stream)
+    assert request.closed and list(stream) == []
+    assert _idle(tts._playhead)
+
+
 def test_cancel_and_close_are_idempotent_and_with_closes(tts):
     stream = tts.stream(LONG, seed=0)
     assert next(stream).size > 0

@@ -117,10 +117,16 @@ class Stream:
     def __next__(self):
         if self._over or self._cancelled:
             raise StopIteration
+        try:
+            return self._next()
+        except BaseException:  # the end, an error or Ctrl+C: the stream is over and its work dropped
+            self._over = True
+            self.cancel()
+            raise
+
+    def _next(self):
         if self._request is None:
-            self._over = True  # a failed start ends the stream; it is never submitted twice
             request = self._start()
-            self._over = False
             with self._lock:
                 self._request = request
                 if self._cancelled:  # cancelled while submitting
@@ -131,13 +137,12 @@ class Stream:
             if self._cancelled:
                 raise StopIteration
             if item is DONE:
-                self._over = True
                 tail = self._resampler.flush()
                 if tail is not None and tail.numel():
+                    self._over = True
                     return tail.float().cpu().numpy()
                 raise StopIteration
             if isinstance(item, BaseException):
-                self._over = True
                 raise item
             out = self._resampler.push(item)
             if out.numel():
