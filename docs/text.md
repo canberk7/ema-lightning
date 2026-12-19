@@ -5,11 +5,10 @@ Every call goes through the same steps before the model sees the text.
 1. **Clean.** Control and bidirectional formatting characters become spaces.
    Invalid UTF-8 is dropped.
 2. **Normalize.** [normalizer-tr](https://github.com/erdemtuna/normalizer-tr)
-   [compatibility](compatibility.md) names the release the examples below were
-   checked against. `ambiguity_policy="fallback"`
-   writes numbers, dates, times,
-   money, units, abbreviations, brand names and symbols as spoken Turkish. Text is
-   sent in blocks of up to 8 KiB, split at whitespace.
+   with `ambiguity_policy="fallback"` writes numbers, dates, times, money, units,
+   abbreviations, brand names and symbols as spoken Turkish.
+   [Compatibility](compatibility.md) names the release the examples below were
+   checked against. Text is sent in blocks of up to 8 KiB, split at whitespace.
 3. **Alphabet.** Turkish lowercasing (`İ` → `i`, `I` → `ı`), typographic quotes,
    dashes and ellipses mapped to plain ones, accents removed from non-Turkish
    letters (`é` → `e`), and anything the model cannot read dropped.
