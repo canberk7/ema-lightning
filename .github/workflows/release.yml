@@ -66,8 +66,10 @@ jobs:
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.13"
-      - run: python -m pip install build twine
+      - run: python -m pip install -r .github/release-requirements.txt
       - run: python -m build
+        env:
+          PIP_CONSTRAINT: ${{ github.workspace }}/.github/release-requirements.txt
       - run: python -m twine check --strict dist/*
       - name: The wheel installs and reports the package version
         env:

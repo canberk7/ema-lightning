@@ -14,3 +14,10 @@ updates:
     groups:
       python-dependencies:
         update-types: [minor, patch]
+  - package-ecosystem: pip
+    directory: /.github
+    schedule:
+      interval: weekly
+    groups:
+      release-tooling:
+        update-types: [minor, patch]

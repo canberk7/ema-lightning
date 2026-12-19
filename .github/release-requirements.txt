@@ -1,0 +1,4 @@
+build==1.6.1
+twine==7.0.0
+# Constrains the isolated build environment (PIP_CONSTRAINT) so release artifacts use a known backend.
+hatchling==1.33.0
