@@ -422,7 +422,7 @@ def test_closing_twice_keeps_the_slot_until_the_worker_ends():
     from ema_lightning.server.streaming import LiveSpeech
 
     released = []
-    speech = LiveSpeech(HeldStream(Held(), 24000), asyncio.Queue, lambda: released.append(1))
+    speech = LiveSpeech(HeldStream(Held(), 24000), asyncio.Queue(), lambda: released.append(1))
     speech.close()
     speech.close()
     assert released == []
