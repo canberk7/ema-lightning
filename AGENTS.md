@@ -38,6 +38,7 @@ Tests use tiny random models: no weights, network or GPU. After any change to
 |---|---|
 | Public API, settings, seeds, WAV output | `src/ema_lightning/api.py` |
 | Cleaning, normalizer-tr, alphabet | `frontend.py` |
+| Resampling, WAV writing | `audio.py` |
 | Sentence and clause splitting | `chunker.py` |
 | Scheduler (Playhead) | `scheduler.py` |
 | Plan, think, decode stages | `engine.py` |

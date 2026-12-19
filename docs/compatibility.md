@@ -2,7 +2,8 @@
 
 ## normalizer-tr
 
-The package accepts `normalizer-tr>=0.6,<1`. The text examples in
+The package requires `normalizer-tr>=0.6,<1`; only the release named here was
+checked. The text examples in
 [text.md](text.md) were checked against normalizer-tr 0.10.0, the release current
 when this page was written. Ordinals such as `3. kat` already read differently
 there than in earlier releases, which shows how readings move between minors.
