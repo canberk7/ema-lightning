@@ -38,8 +38,8 @@ PROBE = "Bugün hava çok güzel, yarın da yağmur yağacakmış; toplantı ö�
 FPS = 25  # frames per second of the acoustic model
 
 
-def _cache_root():
-    if os.name == "nt":
+def _cache_root(windows=os.name == "nt"):
+    if windows:
         return Path(os.environ.get("LOCALAPPDATA") or Path.home() / "AppData" / "Local")
     return Path(os.environ.get("XDG_CACHE_HOME", Path.home() / ".cache"))
 
