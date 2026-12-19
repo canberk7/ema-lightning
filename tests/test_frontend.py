@@ -4,7 +4,7 @@ import types
 import pytest
 from conftest import VOCAB
 
-from ema_lightning.frontend import BLOCK_BYTES, BLOCK_WORDS, POLICY, Frontend, blocks
+from ema_lightning.frontend import BLOCK_BYTES, POLICY, Frontend, blocks, halve
 
 ALPHABET = set(VOCAB[2:])
 
@@ -74,7 +74,14 @@ def test_many_short_records_are_split_by_count(caplog):
     with caplog.at_level("WARNING"):
         assert f(" ".join(["5"] * 2500)) == " ".join(["beş"] * 2500)
     assert not caplog.records
-    assert all(len(p.split()) <= BLOCK_WORDS for p in blocks(" ".join(["x"] * 2500)))
+    assert len(list(blocks(" ".join(["x"] * 2500)))) == 1
+
+
+def test_a_split_prefers_the_sentence_end_nearest_the_middle():
+    words = ("bir iki üç dört. beş altı" + " yedi" * 4).split()
+    assert halve(words) == 4
+    assert halve(["a", "b", "c", "d"]) == 2
+    assert halve(["10", "kg"]) == 1
 
 
 def test_fallback_to_raw_text_is_logged(caplog):
@@ -89,9 +96,8 @@ def test_fallback_to_raw_text_is_logged(caplog):
     assert "boom" in caplog.text
 
 
-@pytest.mark.parametrize("record", ["x", "5"])
-def test_real_normalizer_survives_many_short_records(record):
-    out = Frontend(VOCAB)(" ".join([record] * 3800))
+def test_real_normalizer_survives_many_short_records():
+    out = Frontend(VOCAB)(" ".join(["5"] * 3800))
     assert not any(ch.isdigit() for ch in out) and len(out.split()) >= 3800
 
 

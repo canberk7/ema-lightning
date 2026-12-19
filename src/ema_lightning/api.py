@@ -8,6 +8,7 @@
 """
 import json
 import logging
+import operator
 import os
 import random
 import statistics
@@ -156,14 +157,20 @@ class EMA:
             return self._batch_size
         key = torch.cuda.get_device_name(self.device) if self.device.type == "cuda" else f"cpu-{os.cpu_count()}"
         cached = _read_cache()
-        size = cached.get(key)
-        if isinstance(size, bool) or not isinstance(size, int) or size < 1:
-            size = self._measure_batch_size()
-            _write_cache({**cached, key: size})
+        size = self._cached_batch_size(key, cached)
         self._batch_size = size
         return self._batch_size
 
+    def _cached_batch_size(self, key, cached):
+        size = cached.get(key)
+        if isinstance(size, bool) or not isinstance(size, int) or size < 1:
+            size, complete = self._measure_batch_size()
+            if complete:  # a size-1 out-of-memory is often transient: keep it for this run, do not pin it on disk
+                _write_cache({**cached, key: size})
+        return size
+
     def _measure_batch_size(self):
+        """(size, whether any measurement completed)."""
         sizes = (1, 2, 4, 8, 16, 32, 64, 128) if self.device.type == "cuda" else (1, 2, 4, 8)
         rates = {}
         for size in sizes:
@@ -173,12 +180,12 @@ class EMA:
                 torch.cuda.empty_cache()
                 break
         if not rates:  # even one sentence did not fit: nothing smaller exists
-            return 1
-        return min(s for s, r in rates.items() if r >= 0.9 * max(rates.values()))
+            return 1, False
+        return min(s for s, r in rates.items() if r >= 0.9 * max(rates.values())), True
 
     def say(self, text, speed=1.0, seed=None, sample_rate=RATE, path=None):
         """Speech for one text, or a list of Speech for a list of texts (batched)."""
-        _check(speed, seed, sample_rate)
+        sample_rate = _check(speed, seed, sample_rate)
         if isinstance(text, str):
             seed = _seed(seed)
             request = self._submit(text, speed, seed)
@@ -210,7 +217,7 @@ class EMA:
         Call it from as many threads as you like; every stream shares the GPU through the same queues.
         Stopping early (leaving the loop) drops the rest of that text's work.
         """
-        _check(speed, seed, sample_rate)
+        sample_rate = _check(speed, seed, sample_rate)
         if not isinstance(text, str):
             raise TypeError("stream() takes one text; for many, call stream() once per text")
         return self._stream(text, speed, _seed(seed), sample_rate)
@@ -293,8 +300,13 @@ def _check(speed, seed, sample_rate):
         raise ValueError("speed must be a number from 0.25 to 4")
     if seed is not None and (isinstance(seed, bool) or not isinstance(seed, int) or seed < 0):
         raise ValueError("seed must be a non-negative integer")
-    if isinstance(sample_rate, bool) or not isinstance(sample_rate, int) or sample_rate not in RATES:
+    try:
+        rate = -1 if isinstance(sample_rate, bool) else operator.index(sample_rate)  # integers only, NumPy's too
+    except TypeError:
+        rate = -1
+    if rate not in RATES:
         raise ValueError(f"sample_rate must be one of {RATES}")
+    return rate
 
 
 def _texts(text):

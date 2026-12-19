@@ -114,6 +114,9 @@ class Playhead:
                     self._fail(self._in_flight(new), error)
                 new = []
         except BaseException as error:  # the loop itself is dying: nobody may be left waiting on an outbox
+            if not isinstance(error, Exception):  # SystemExit and friends end this thread, not the callers' threads
+                stopped = RuntimeError("playhead stopped")
+                stopped.__cause__, error = error, stopped
             with self.cond:  # one critical section: a restarted loop must never meet these queues half cleared
                 new += self.inbox
                 self.inbox = []
