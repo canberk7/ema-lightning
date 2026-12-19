@@ -221,12 +221,14 @@ def test_a_failed_cleanup_of_the_temp_file_is_not_an_error(monkeypatch, tmp_path
     api._write_cache({"k": 1})
 
 
-def test_cache_dir_on_windows_uses_localappdata(monkeypatch, tmp_path):
+def test_cache_dir_on_windows_uses_localappdata(monkeypatch):
+    from pathlib import PureWindowsPath
+
     import ema_lightning.api as api
 
     monkeypatch.setattr(api.os, "name", "nt")
-    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path))
-    assert str(api._cache_root()) == str(tmp_path)  # os.name is patched, so pathlib picks its Windows flavour
+    monkeypatch.setenv("LOCALAPPDATA", r"C:\Users\someone\AppData\Local")
+    assert PureWindowsPath(api._cache_root()) == PureWindowsPath(r"C:\Users\someone\AppData\Local")
 
 
 def test_a_failing_list_cancels_every_submitted_request(tts, monkeypatch):
