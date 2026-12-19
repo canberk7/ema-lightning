@@ -31,7 +31,10 @@ DONE = object()
 
 
 def _own(error):
-    """A private copy of `error` for one caller, chained to the original, so threads never share an instance."""
+    """A private copy of `error` for one caller, chained to the original, so threads never share an instance.
+
+    The type is kept when the exception can be copied; otherwise the caller gets a RuntimeError with the same message.
+    """
     try:
         own = copy.copy(error)
     except Exception:
@@ -111,14 +114,15 @@ class Playhead:
                     self._fail(self._in_flight(new), error)
                 new = []
         except BaseException as error:  # the loop itself is dying: nobody may be left waiting on an outbox
-            with self.cond:
+            with self.cond:  # one critical section: a restarted loop must never meet these queues half cleared
                 new += self.inbox
                 self.inbox = []
+                waiting = list(self._in_flight(new))
+                self.sentences.clear()
+                self.windows.clear()
                 self.thread = None  # the next submit() starts a fresh loop
-            for r in self._in_flight(new):
+            for r in waiting:
                 r.finish(error)
-            self.sentences.clear()
-            self.windows.clear()
 
     def _in_flight(self, new):
         callers = {id(r): r for r in new}

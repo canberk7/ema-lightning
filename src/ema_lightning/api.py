@@ -81,7 +81,10 @@ class Word:
 
 @dataclass(frozen=True)
 class Speech:
-    """One spoken text: float32 audio in [-1, 1] at sample_rate, the seed that made it, and its words' times."""
+    """One spoken text: float32 audio in [-1, 1] at sample_rate, the seed that made it, and its words' times.
+
+    Equality compares everything but the audio (arrays have no single-bool ==); use np.array_equal on `.audio`.
+    """
 
     audio: np.ndarray = field(repr=False, compare=False)  # read-only; compare=False since arrays have no scalar ==
     sample_rate: int
