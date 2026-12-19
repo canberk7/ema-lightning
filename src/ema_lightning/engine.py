@@ -11,7 +11,6 @@ from itertools import pairwise
 
 import torch
 
-RATE = 48000
 FIRST_WINDOW = 25  # a stream's first window is one second, so its first audio comes fast
 WINDOW = 100  # four seconds for every later window
 CONTEXT = 8  # frames decoded on each side of a window; the decoder reaches 4

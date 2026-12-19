@@ -20,12 +20,25 @@ there is nothing to do.
 A caller who hangs up leaves both queues. If a stage fails, only the callers in that batch get the error.
 """
 import collections
+import copy
 import queue
 import threading
 
-from .engine import FIRST_WINDOW, RATE, WINDOW, batches, windows
+from .audio import RATE
+from .engine import FIRST_WINDOW, WINDOW, batches, windows
 
 DONE = object()
+
+
+def _own(error):
+    """A private copy of `error` for one caller, chained to the original, so threads never share an instance."""
+    try:
+        own = copy.copy(error)
+    except Exception:
+        own = RuntimeError(str(error))
+    if own is not error:
+        own.__cause__ = error
+    return own
 
 
 class Request:
@@ -43,7 +56,7 @@ class Request:
     def finish(self, error=None):
         if not self.closed:
             self.closed = True
-            self.outbox.put(DONE if error is None else error)
+            self.outbox.put(DONE if error is None else _own(error))
 
     def send(self, piece, last, audio):
         self.outbox.put(audio)
@@ -77,25 +90,40 @@ class Playhead:
             return request
         with self.cond:
             self.inbox.append(request)
-            if self.thread is None:
+            if self.thread is None or not self.thread.is_alive():
                 self.thread = threading.Thread(target=self._loop, name="ema-playhead", daemon=True)
                 self.thread.start()
             self.cond.notify()
         return request
 
     def _loop(self):
-        while True:
+        new = []
+        try:
+            while True:
+                with self.cond:
+                    while not self.inbox and not self.sentences and not self.windows:
+                        self.cond.wait()
+                    new, self.inbox = self.inbox, []
+                try:
+                    with self.engine.lock:
+                        self._turn(new)
+                except Exception as error:  # anything outside the stages: fail every caller in flight, keep serving
+                    self._fail(self._in_flight(new), error)
+                new = []
+        except BaseException as error:  # the loop itself is dying: nobody may be left waiting on an outbox
             with self.cond:
-                while not self.inbox and not self.sentences and not self.windows:
-                    self.cond.wait()
-                new, self.inbox = self.inbox, []
-            try:
-                with self.engine.lock:
-                    self._turn(new)
-            except Exception as error:  # anything outside the stages: fail every caller in flight, keep serving
-                callers = {id(r): r for r in new}
-                callers.update({id(r): r for r, *_ in [*self.sentences, *self.windows]})
-                self._fail(callers.values(), error)
+                new += self.inbox
+                self.inbox = []
+                self.thread = None  # the next submit() starts a fresh loop
+            for r in self._in_flight(new):
+                r.finish(error)
+            self.sentences.clear()
+            self.windows.clear()
+
+    def _in_flight(self, new):
+        callers = {id(r): r for r in new}
+        callers.update({id(r): r for r, *_ in [*self.sentences, *self.windows]})
+        return callers.values()
 
     def _turn(self, new):
         size = max(1, int(self.batch_size()))

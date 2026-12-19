@@ -181,11 +181,17 @@ def test_a_caller_who_hangs_up_leaves_both_queues():
     (request,) = submit_together(playhead, [sentences(1, 30, words=9)])
     assert request.outbox.get(timeout=10) is not DONE
     request.cancel()
-    time.sleep(0.3)
-    calls = len(engine.calls)
-    time.sleep(0.3)
-    assert len(engine.calls) == calls
+    deadline = time.monotonic() + 10
+    while (playhead.sentences or playhead.windows) and time.monotonic() < deadline:
+        time.sleep(0.01)  # only polls for the loop's next turn; the outcome does not depend on how long it takes
+    with engine.lock:  # the loop is between turns
+        calls = len(engine.calls)
+    (marker,) = submit_together(playhead, [sentences(5, 1)])
+    drain(marker)
     assert not playhead.sentences and not playhead.windows
+    later = engine.calls[calls:]
+    pieces = [x[0] if kind == "decode" else x for kind, batch in later for x in batch]
+    assert {p.seed for p in pieces} == {5000}
 
 
 @pytest.mark.parametrize("stage", ["plan", "think", "decode"])
@@ -196,6 +202,40 @@ def test_a_failing_batch_only_fails_its_own_callers(stage):
     with pytest.raises(RuntimeError, match=f"{stage} failed"):
         drain(first)
     assert sum(x.numel() for x in drain(second)) == 2 * 25 * HOP
+    (later,) = submit_together(playhead, [sentences(3, 1)])
+    assert sum(x.numel() for x in drain(later)) == 25 * HOP
+
+
+def test_every_caller_gets_its_own_exception_chained_to_the_original():
+    engine = Recorder(fail=["think"])
+    playhead = Playhead(engine, lambda: 8)
+    requests = submit_together(playhead, [sentences(1, 1), sentences(2, 1)])
+    errors = []
+    for r in requests:
+        with pytest.raises(RuntimeError, match="think failed") as caught:
+            drain(r)
+        errors.append(caught.value)
+    assert errors[0] is not errors[1]
+    assert errors[0].__cause__ is errors[1].__cause__ and errors[0].__cause__ not in errors
+
+
+class Fatal(BaseException):
+    pass
+
+
+def test_a_dying_loop_fails_callers_and_restarts_on_the_next_submit():
+    engine = Recorder()
+    playhead = Playhead(engine, lambda: 1)
+    original = engine.think
+    engine.think = lambda pieces: (_ for _ in ()).throw(Fatal("gone"))
+    first, second = submit_together(playhead, [sentences(1, 2), sentences(2, 1)])
+    thread = playhead.thread
+    for r in (first, second):
+        with pytest.raises(Fatal):
+            drain(r)
+    thread.join(timeout=10)
+    assert not thread.is_alive()
+    engine.think = original
     (later,) = submit_together(playhead, [sentences(3, 1)])
     assert sum(x.numel() for x in drain(later)) == 25 * HOP
 
