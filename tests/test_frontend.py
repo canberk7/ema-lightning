@@ -5,7 +5,7 @@ import normalizer_tr
 import pytest
 from conftest import VOCAB
 
-from ema_lightning.frontend import BLOCK_BYTES, POLICY, Frontend, blocks
+from ema_lightning.frontend import BLOCK_BYTES, BLOCK_WORDS, POLICY, Frontend, blocks
 
 ALPHABET = set(VOCAB[2:])
 real_normalizer = pytest.mark.skipif(not hasattr(normalizer_tr, "NORMALIZER_ID"), reason="normalizer-tr not installed")
@@ -58,6 +58,44 @@ def test_long_text_is_normalized_in_safe_blocks():
     parts = list(blocks(text))
     assert len(parts) > 1 and all(len(p.encode()) <= BLOCK_BYTES for p in parts)
     assert " ".join(parts) == text
+
+
+def test_many_short_records_are_split_by_count(caplog):
+    class Limited:
+        code = "limit_exceeded"
+
+        def normalize(self, text, **_):
+            if len(text.split()) > 300:
+                error = RuntimeError("limit")
+                error.code = "limit_exceeded"
+                raise error
+            return types.SimpleNamespace(normalized_text=text.replace("5", "beş"))
+
+    f = Frontend(VOCAB)
+    f.normalizer = Limited()
+    with caplog.at_level("WARNING"):
+        assert f(" ".join(["5"] * 2500)) == " ".join(["beş"] * 2500)
+    assert not caplog.records
+    assert all(len(p.split()) <= BLOCK_WORDS for p in blocks(" ".join(["x"] * 2500)))
+
+
+def test_fallback_to_raw_text_is_logged(caplog):
+    class Broken:
+        def normalize(self, *_, **__):
+            raise RuntimeError("boom")
+
+    f = Frontend(VOCAB)
+    f.normalizer = Broken()
+    with caplog.at_level("WARNING", logger="ema_lightning.frontend"):
+        assert f("Merhaba") == "merhaba"
+    assert "boom" in caplog.text
+
+
+@real_normalizer
+@pytest.mark.parametrize("record", ["x", "5"])
+def test_real_normalizer_survives_many_short_records(record):
+    out = Frontend(VOCAB)(" ".join([record] * 3800))
+    assert not any(ch.isdigit() for ch in out) and len(out.split()) >= 3800
 
 
 @real_normalizer
