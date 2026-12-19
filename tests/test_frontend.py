@@ -1,14 +1,12 @@
 import random
 import types
 
-import normalizer_tr
 import pytest
 from conftest import VOCAB
 
 from ema_lightning.frontend import BLOCK_BYTES, BLOCK_WORDS, POLICY, Frontend, blocks
 
 ALPHABET = set(VOCAB[2:])
-real_normalizer = pytest.mark.skipif(not hasattr(normalizer_tr, "NORMALIZER_ID"), reason="normalizer-tr not installed")
 
 
 class Recorder:
@@ -91,14 +89,12 @@ def test_fallback_to_raw_text_is_logged(caplog):
     assert "boom" in caplog.text
 
 
-@real_normalizer
 @pytest.mark.parametrize("record", ["x", "5"])
 def test_real_normalizer_survives_many_short_records(record):
     out = Frontend(VOCAB)(" ".join([record] * 3800))
     assert not any(ch.isdigit() for ch in out) and len(out.split()) >= 3800
 
 
-@real_normalizer
 @pytest.mark.parametrize(
     ("text", "spoken"),
     [
@@ -117,7 +113,6 @@ def test_reads_numbers_and_notation_aloud(text, spoken):
     assert Frontend(VOCAB)(text) == spoken
 
 
-@real_normalizer
 def test_fallback_leaves_no_digit_unread():
     out = Frontend(VOCAB)("Saat 25:70, 40.03.2026, IV. Murat, 10-15 kişi, 3. kat, x² ve 🫠")
     assert out and not any(ch.isdigit() for ch in out)
