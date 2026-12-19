@@ -1,30 +1,15 @@
-"""Shared fixtures: a tiny random model and decoder with the real structure, and a stand-in normalizer."""
+"""Shared fixtures: a tiny random model and decoder with the real structure."""
 import os
-import sys
 import tempfile
-import types
 
 import numpy as np
 import pytest
 import torch
 
 os.environ["XDG_CACHE_HOME"] = tempfile.mkdtemp()
+os.environ["LOCALAPPDATA"] = os.environ["XDG_CACHE_HOME"]
 
-try:
-    import normalizer_tr  # noqa: F401
-except ImportError:
-    class _Result:
-        def __init__(self, text):
-            self.normalized_text = text
-
-    class _Normalizer:
-        calls = []
-
-        def normalize(self, text, *, ambiguity_policy="preserve", **_):
-            self.calls.append(ambiguity_policy)
-            return _Result(text.replace("5", "beş").replace("2", "iki"))
-
-    sys.modules["normalizer_tr"] = types.SimpleNamespace(Normalizer=_Normalizer)
+import normalizer_tr  # noqa: E402,F401  (a hard dependency: a broken install must fail here, not pass on a stub)
 
 from ema_lightning import EMA  # noqa: E402
 from ema_lightning.decoder import Decoder  # noqa: E402
