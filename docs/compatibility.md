@@ -5,8 +5,8 @@
 The package requires `normalizer-tr>=0.6,<1`; only the release named here was
 checked. The text examples in
 [text.md](text.md) were checked against normalizer-tr 0.10.0, the release current
-when this page was written. Ordinals such as `3. kat` already read differently
-there than in earlier releases, which shows how readings move between minors.
+when this page was written. Ordinals such as `3. kat` show how readings move
+between minors: 0.9 and later read it as "üçüncü kat", 0.6 to 0.8 as "üç. kat".
 
 Readings come from normalizer-tr, so they can change between its minor releases:
 a brand name, an abbreviation or a symbol may be read differently after an
@@ -21,8 +21,8 @@ from normalizer_tr import Normalizer
 print(Normalizer().normalize("3. kat", ambiguity_policy="fallback").normalized_text)
 ```
 
-Reading changes that come with a normalizer-tr bump are listed in the
-[changelog](../CHANGELOG.md) under Behavior.
+Reading changes that come with a normalizer-tr bump are noted in the
+[changelog](../CHANGELOG.md) with a **Behavior** label from the next release on.
 
 ## Python and PyTorch
 
