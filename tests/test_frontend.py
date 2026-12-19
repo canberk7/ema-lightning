@@ -58,7 +58,7 @@ def test_long_text_is_normalized_in_safe_blocks():
     assert " ".join(parts) == text
 
 
-def test_many_short_records_are_split_by_count(caplog):
+def test_many_short_records_are_retried_in_halves(caplog):
     class Limited:
         code = "limit_exceeded"
 

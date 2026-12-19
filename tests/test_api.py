@@ -207,12 +207,26 @@ def test_batch_size_falls_back_to_one_when_nothing_fits(tts, monkeypatch, tmp_pa
     assert not api.CACHE.exists()  # a transient out-of-memory is not pinned on disk
 
 
+def test_a_failed_cleanup_of_the_temp_file_is_not_an_error(monkeypatch, tmp_path):
+    from pathlib import Path
+
+    import ema_lightning.api as api
+
+    def boom(*_, **__):
+        raise OSError("nope")
+
+    monkeypatch.setattr(api, "CACHE", tmp_path / "batch.json")
+    monkeypatch.setattr(api.os, "replace", boom)
+    monkeypatch.setattr(Path, "unlink", boom)
+    api._write_cache({"k": 1})
+
+
 def test_cache_dir_on_windows_uses_localappdata(monkeypatch, tmp_path):
     import ema_lightning.api as api
 
     monkeypatch.setattr(api.os, "name", "nt")
     monkeypatch.setenv("LOCALAPPDATA", str(tmp_path))
-    assert api._cache_root() == tmp_path
+    assert str(api._cache_root()) == str(tmp_path)  # os.name is patched, so pathlib picks its Windows flavour
 
 
 def test_a_failing_list_cancels_every_submitted_request(tts, monkeypatch):
