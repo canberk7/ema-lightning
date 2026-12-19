@@ -29,6 +29,8 @@ from .model import load_acoustic
 from .scheduler import DONE, Playhead
 
 REPO = "canberkkkkkk/ema-lightning"
+# the Hub commit this release loads; a later push to main reaches no installed version
+REVISION = "e7c96f2fc0ba843cd0f86e02786655bb56f50df8"
 PROBE = "Bugün hava çok güzel, yarın da yağmur yağacakmış; toplantı öğleden sonra başlayacak."
 FPS = 25  # frames per second of the acoustic model
 CACHE = Path(os.environ.get("XDG_CACHE_HOME", Path.home() / ".cache")) / "ema_lightning" / "batch_size_v2.json"
@@ -61,11 +63,11 @@ class EMA:
     def __init__(self, device="auto"):
         device = torch.device(("cuda" if torch.cuda.is_available() else "cpu") if device == "auto" else device)
         try:  # the Hub counts a download each time config.json is requested; nothing here depends on it
-            hf_hub_download(REPO, "config.json")
+            hf_hub_download(REPO, "config.json", revision=REVISION)
         except Exception:
             pass
-        model = load_acoustic(hf_hub_download(REPO, "ema.pt"), device)
-        decoder = load_decoder(hf_hub_download(REPO, "decoder.pt"), device)
+        model = load_acoustic(hf_hub_download(REPO, "ema.pt", revision=REVISION), device)
+        decoder = load_decoder(hf_hub_download(REPO, "decoder.pt", revision=REVISION), device)
         self._setup(model, decoder, Frontend(model.vocab), device)
 
     @classmethod

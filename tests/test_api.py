@@ -1,3 +1,4 @@
+import re
 import time
 import wave
 
@@ -162,7 +163,7 @@ def test_loading_requests_config_json_and_survives_without_it(monkeypatch):
 
     requested = []
 
-    def fake_download(repo, name):
+    def fake_download(repo, name, revision=None):
         requested.append(name)
         if name == "config.json":
             raise FileNotFoundError("not on the Hub")
@@ -174,6 +175,25 @@ def test_loading_requests_config_json_and_survives_without_it(monkeypatch):
     tts = api.EMA(device="cpu")
     assert requested == ["config.json", "ema.pt", "decoder.pt"]
     assert tts.say("Merhaba.", seed=0).audio.size > 0
+
+
+def test_every_download_is_pinned_to_the_release_revision(monkeypatch):
+    from conftest import tiny_decoder, tiny_model
+
+    import ema_lightning.api as api
+
+    requested = []
+
+    def fake_download(repo, name, revision=None):
+        requested.append((repo, name, revision))
+        return name
+
+    monkeypatch.setattr(api, "hf_hub_download", fake_download)
+    monkeypatch.setattr(api, "load_acoustic", lambda path, device: tiny_model(False))
+    monkeypatch.setattr(api, "load_decoder", lambda path, device: tiny_decoder())
+    api.EMA(device="cpu")
+    assert re.fullmatch(r"[0-9a-f]{40}", api.REVISION)
+    assert requested == [(api.REPO, name, api.REVISION) for name in ("config.json", "ema.pt", "decoder.pt")]
 
 
 def test_words_cover_every_spoken_word_in_order(tts):
