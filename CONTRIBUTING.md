@@ -63,6 +63,7 @@ it and maps to the alphabet.
 - A failing batch fails only the callers in it; the loop keeps serving.
 - The compiled path must match the plain path; `lightning()` checks this at startup.
 - Invalid settings raise `ValueError` before any work.
+- Weights load with `torch.load(..., weights_only=True)`; keep it.
 - Add a test with every change in behavior. Do not change expected readings just
   to make a test pass.
 
@@ -102,14 +103,17 @@ CI runs both on CPython 3.11, 3.12, 3.13 and 3.14 without weights or a GPU.
 
 Releases are made by the owner only:
 
-1. Bump the version in `pyproject.toml` and `src/ema_lightning/__init__.py`, and
-   in `CITATION.cff`.
+1. Bump the version in `pyproject.toml`, `src/ema_lightning/__init__.py` and
+   `CITATION.cff` (`version` and `date-released`).
 2. Add the changes to `CHANGELOG.md`.
-3. Re-measure [PERFORMANCE.md](PERFORMANCE.md) if the model or frontend changed.
+3. Re-measure [PERFORMANCE.md](PERFORMANCE.md) if the model or frontend changed,
+   and re-check the examples in [docs/text.md](docs/text.md) against the newest
+   normalizer-tr (update [docs/compatibility.md](docs/compatibility.md)).
 4. Run the checks, then merge to `main`.
-5. Tag the release commit: `git tag v<version>` (for example `git tag v1.1.3`)
-   and `git push origin v<version>`.
-6. Build and publish.
+5. Tag the release commit with `git tag v<version>` (the version in
+   `pyproject.toml`) and `git push origin v<version>`.
+6. Publish a GitHub Release for the tag. `release.yml` checks the tag against
+   `pyproject.toml` and uploads to PyPI.
 
 Contributions are Apache-2.0. Keep weights, audio, environments and credentials
 out of Git.

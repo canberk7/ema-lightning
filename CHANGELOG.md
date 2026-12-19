@@ -3,6 +3,10 @@
 Entries that change how text is read or alter a default carry a **Breaking** or
 **Behavior** note.
 
+## Unreleased
+
+- The package ships a `py.typed` marker, so type checkers use its annotations.
+
 ## 1.1.2
 
 - Text frontend on normalizer-tr 0.6. Brand names keep their reading with

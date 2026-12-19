@@ -45,7 +45,7 @@ body:
     id: package_version
     attributes:
       label: ema-lightning version
-      placeholder: "1.1.2"
+      placeholder: "1.2.3"
     validations:
       required: true
   - type: input
