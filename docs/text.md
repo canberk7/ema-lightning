@@ -5,7 +5,9 @@ Every call goes through the same steps before the model sees the text.
 1. **Clean.** Control and bidirectional formatting characters become spaces.
    Invalid UTF-8 is dropped.
 2. **Normalize.** [normalizer-tr](https://github.com/erdemtuna/normalizer-tr)
-   0.6 or newer with `ambiguity_policy="fallback"` writes numbers, dates, times,
+   0.10.0 (the release the examples below were checked against; any 0.x from 0.6
+   works, see [compatibility](compatibility.md)) with `ambiguity_policy="fallback"`
+   writes numbers, dates, times,
    money, units, abbreviations, brand names and symbols as spoken Turkish. Text is
    sent in blocks of up to 8 KiB, split at whitespace.
 3. **Alphabet.** Turkish lowercasing (`İ` → `i`, `I` → `ı`), typographic quotes,
@@ -45,8 +47,9 @@ These come from fallback's rules, which are documented in
   read as "instagrama", but `Instagram'e` is spelled letter by letter.
 - **Initialisms it does not know are read as words.** `KKTC` is read as "kktc".
   Write the letters as said (`ke ke te ce`) when it matters.
-- **Ordinals are not inferred from a period.** `3. kat` is read as "üç. kat".
-  Write `üçüncü kat` when the ordinal matters.
+- **Ordinals depend on the normalizer-tr release.** `3. kat` is read as
+  "üçüncü kat" by 0.10.0, but older 0.x releases read it as "üç. kat". Write
+  `üçüncü kat` when the ordinal matters.
 - **Characters with no Turkish name are read as Unicode codes.** `🫠` is read as
   "unikod u artı bir fe a e sıfır".
 

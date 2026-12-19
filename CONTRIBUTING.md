@@ -23,6 +23,7 @@ git clone https://github.com/canberk7/ema-lightning.git
 cd ema-lightning
 python -m venv .venv
 . .venv/bin/activate  # POSIX shells
+# PowerShell: .\.venv\Scripts\Activate.ps1
 python -m pip install -e ".[dev]"
 python -m pytest -q
 ```
@@ -87,11 +88,28 @@ On a GPU, run `benches/callers.py` after any change to `scheduler.py`.
 
 CI runs both on CPython 3.11, 3.12, 3.13 and 3.14 without weights or a GPU.
 
+## Pull requests
+
+1. Branch from `main` and keep the change to one topic.
+2. Run the [checks](#checks); add a test with any change in behavior.
+3. Add a `CHANGELOG.md` entry. When a change alters how text is read, or any
+   default, put it under a **Breaking** or **Behavior** heading in that entry and
+   show before and after samples in the pull request.
+4. Fill in the pull request template. If `scheduler.py` changed, include
+   `benches/callers.py` results from a GPU.
+
 ## Releases
 
-Bump the version in `pyproject.toml` and `src/ema_lightning/__init__.py`, add the
-changes to `CHANGELOG.md`, re-measure [PERFORMANCE.md](PERFORMANCE.md) if the model
-or frontend changed, then build and publish. Publishing is done by the owner only.
+Releases are made by the owner only:
+
+1. Bump the version in `pyproject.toml` and `src/ema_lightning/__init__.py`, and
+   in `CITATION.cff`.
+2. Add the changes to `CHANGELOG.md`.
+3. Re-measure [PERFORMANCE.md](PERFORMANCE.md) if the model or frontend changed.
+4. Run the checks, then merge to `main`.
+5. Tag the release commit: `git tag v<version>` (for example `git tag v1.1.3`)
+   and `git push origin v<version>`.
+6. Build and publish.
 
 Contributions are Apache-2.0. Keep weights, audio, environments and credentials
 out of Git.

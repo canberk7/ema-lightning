@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Wrong reading (number, date, abbreviation, symbol)
+    url: https://github.com/erdemtuna/normalizer-tr/issues
+    about: If normalizer-tr gives the same reading on its own, report it there.
+  - name: Model and weights
+    url: https://huggingface.co/canberkkkkkk/ema-lightning
+    about: Questions about the released model and its card.
