@@ -20,6 +20,7 @@ from fastapi.testclient import TestClient  # noqa: E402
 
 from ema_lightning import EMA  # noqa: E402
 from ema_lightning.frontend import Frontend  # noqa: E402
+from ema_lightning.server import app as app_module  # noqa: E402
 from ema_lightning.server import cli, create_app  # noqa: E402
 from ema_lightning.server import encoders as encoders_module  # noqa: E402
 from ema_lightning.server.config import ServerConfig  # noqa: E402
@@ -381,6 +382,52 @@ def test_a_slow_reader_keeps_its_slot():
             return refused
 
     assert_error(asyncio.run(run()), 429)
+
+
+@pytest.mark.parametrize("spec", ["2.4", "2.3"])
+def test_a_stalled_reader_is_dropped(monkeypatch, caplog, spec):
+    monkeypatch.setattr(app_module, "STALL_SECONDS", 0.2)
+    held = Held()
+    held.release.set()
+    app = create_app(held, ServerConfig(warmup=False, max_streams=1))
+    request = json.dumps({"input": TEXT, "response_format": "pcm"}).encode()
+    scope = {"type": "http", "asgi": {"version": "3.0", "spec_version": spec}, "http_version": "1.1",
+             "method": "POST", "scheme": "http", "path": "/v1/audio/speech", "raw_path": b"/v1/audio/speech",
+             "query_string": b"", "root_path": "", "client": ("127.0.0.1", 1), "server": ("test", 80),
+             "headers": [(b"host", b"test"), (b"content-type", b"application/json")]}
+
+    async def run():
+        sent = False
+
+        async def receive():
+            nonlocal sent
+            if not sent:
+                sent = True
+                return {"type": "http.request", "body": request, "more_body": False}
+            await asyncio.Event().wait()  # the client never hangs up
+
+        async def send(message):
+            if message["type"] == "http.response.body":
+                await asyncio.Event().wait()  # and never reads
+
+        async with app.router.lifespan_context(app):
+            await asyncio.wait_for(app(scope, receive, send), 5)
+            assert app.state.ema.streamer.active == 0
+
+    asyncio.run(run())
+    assert any("read nothing" in m for m in caplog.messages)
+
+
+def test_closing_twice_keeps_the_slot_until_the_worker_ends():
+    from ema_lightning.server.streaming import LiveSpeech
+
+    released = []
+    speech = LiveSpeech(HeldStream(Held(), 24000), asyncio.Queue, lambda: released.append(1))
+    speech.close()
+    speech.close()
+    assert released == []
+    speech.let_go()  # the worker ends
+    assert released == [1]
 
 
 # Hanging up

@@ -2,7 +2,7 @@
 import os
 from dataclasses import dataclass, fields
 from types import UnionType
-from typing import get_args, get_origin
+from typing import Union, get_args, get_origin
 
 SAMPLE_RATES = (48000, 24000, 16000, 8000)  # EMA's sample rates
 LOG_LEVELS = ("critical", "error", "warning", "info", "debug")
@@ -61,7 +61,7 @@ class ServerConfig:
 def _parse(field, raw):
     """An environment value read as its field's type (`int | None` as int, and so on)."""
     name = f"EMA_{field.name.upper()}"
-    kind = next(t for t in (get_args(field.type) if isinstance(field.type, UnionType) else (field.type,))
+    kind = next(t for t in (get_args(field.type) if get_origin(field.type) in (Union, UnionType) else (field.type,))
                 if t is not type(None))
     if kind is bool:
         return parse_bool(raw, name)

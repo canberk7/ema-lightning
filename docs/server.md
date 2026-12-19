@@ -107,7 +107,8 @@ the encoded audio, then
 `data: {"type": "speech.audio.done", "usage": {"input_tokens": 0, "output_tokens": 0, "total_tokens": 0}}`.
 
 The first chunk is up to one second of audio, then up to four seconds at a time.
-If the client hangs up, the rest of its work is dropped.
+If the client hangs up, the rest of its work is dropped. A client that reads nothing
+for 30 seconds is dropped the same way, so it cannot hold a stream slot.
 
 ### Errors
 

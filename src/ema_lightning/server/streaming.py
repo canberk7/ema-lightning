@@ -29,6 +29,7 @@ class LiveSpeech:
     def __init__(self, stream, queue, release):
         self._stream, self._queue, self._release = stream, queue, release
         self._holds = 2  # the worker thread and the response
+        self._closed = False
         self._first = None
         self.started = time.perf_counter()
         self.first_at = self.done_at = None
@@ -74,6 +75,9 @@ class LiveSpeech:
 
     def close(self):
         """The response is over: cancel what is left and let go of the slot once the worker is done too."""
+        if self._closed:
+            return
+        self._closed = True
         self.cancel()
         self.let_go()
 

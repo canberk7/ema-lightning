@@ -31,6 +31,7 @@ WARMUP = (
 )
 DONE_EVENT = {"type": "speech.audio.done", "usage": {"input_tokens": 0, "output_tokens": 0, "total_tokens": 0}}
 STREAM_HEADERS = {"Cache-Control": "no-cache", "X-Accel-Buffering": "no"}
+STALL_SECONDS = 30  # a client that reads nothing for this long is dropped, freeing its stream slot
 
 
 class _State:
@@ -49,8 +50,22 @@ class _SpeechResponse(StreamingResponse):
         self.speech, self.on_close = speech, on_close
 
     async def __call__(self, scope, receive, send):
+        stalled = False
+
+        async def send_or_drop(message):
+            nonlocal stalled
+            try:
+                await asyncio.wait_for(send(message), STALL_SECONDS)
+            except TimeoutError:
+                stalled = True
+                raise OSError("the client stopped reading") from None
+
         try:
-            await super().__call__(scope, receive, send)
+            await super().__call__(scope, receive, send_or_drop)
+        except Exception:
+            if not stalled:
+                raise
+            log.warning("dropped a client that read nothing for %d s", STALL_SECONDS)
         finally:
             self.speech.close()
             self.on_close()
