@@ -118,12 +118,16 @@ and come before any audio.
 | Status | When |
 |---|---|
 | 400 | Invalid request: empty or too long `input`, `speed` out of range, unknown format or sample rate, broken JSON |
-| 401 | `EMA_API_KEY` is set and the request has no key or a wrong one |
-| 429 | `EMA_MAX_STREAMS` requests are already in progress |
+| 401 | `EMA_API_KEY` is set and the request has no key or a wrong one; checked before the body is read |
+| 413 | The body is larger than `input` and `instructions` at their limits could make (112 KiB by default) |
+| 429 | `EMA_MAX_STREAMS` requests are already in progress; `Retry-After: 1` |
 | 503 | Still warming up |
 | 500 | The model failed before any audio; the server log has the details |
 
-A failure after the audio has started ends the response early and is logged.
+A failure after the audio has started is logged, and the connection is closed
+without completing the body, so the client sees an incomplete response rather
+than audio that only looks finished. Over SSE, the `speech.audio.done` event is
+missing instead.
 
 ## Clients
 

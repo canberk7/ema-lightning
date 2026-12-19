@@ -51,6 +51,11 @@ def busy(limit):
                        "rate_limit_error", None, "rate_limit_exceeded")
 
 
+def too_large(limit):
+    return OpenAIError(413, f"The request body is larger than {limit} bytes.", "invalid_request_error", None,
+                       "request_too_large")
+
+
 def not_ready():
     return OpenAIError(503, "The model is still warming up; try again shortly.", "server_error", None,
                        "server_not_ready")

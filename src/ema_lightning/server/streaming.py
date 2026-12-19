@@ -93,11 +93,15 @@ class SpeechStreamer:
         self.tts, self.limit, self.active = tts, max_streams, 0
         self._pool = ThreadPoolExecutor(max_workers=max_streams, thread_name_prefix="ema-stream")
 
+    @property
+    def full(self):
+        return self.active >= self.limit
+
     async def open(self, text, encoder, speed=1.0, seed=None, sample_rate=24000):
         """Start one stream and wait for its first bytes. Raises Busy at the limit and ValueError or TypeError
         for bad settings (both before any work), or StreamFailed when the stream fails before its first audio.
         The caller must close() the returned speech."""
-        if self.active >= self.limit:
+        if self.full:
             raise Busy
         stream = self.tts.stream(text, speed=speed, seed=seed, sample_rate=sample_rate)
         loop = asyncio.get_running_loop()

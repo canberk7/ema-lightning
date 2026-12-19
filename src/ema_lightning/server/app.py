@@ -7,7 +7,7 @@ import secrets
 import time
 from contextlib import asynccontextmanager
 
-from fastapi import Depends, FastAPI, Request
+from fastapi import FastAPI
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse, StreamingResponse
 from starlette.exceptions import HTTPException
@@ -15,7 +15,16 @@ from starlette.exceptions import HTTPException
 from .. import __version__
 from .config import ServerConfig
 from .encoders import FormatUnavailable, encoder_for
-from .protocol import OpenAIError, SpeechRequest, busy, from_validation, invalid, not_ready, unauthorized
+from .protocol import (
+    OpenAIError,
+    SpeechRequest,
+    busy,
+    from_validation,
+    invalid,
+    not_ready,
+    too_large,
+    unauthorized,
+)
 from .streaming import Busy, SpeechStreamer, StreamFailed
 
 log = logging.getLogger("ema_lightning.server")
@@ -32,6 +41,7 @@ WARMUP = (
 DONE_EVENT = {"type": "speech.audio.done", "usage": {"input_tokens": 0, "output_tokens": 0, "total_tokens": 0}}
 STREAM_HEADERS = {"Cache-Control": "no-cache", "X-Accel-Buffering": "no"}
 STALL_SECONDS = 30  # a client that reads nothing for this long is dropped, freeing its stream slot
+SPEECH = "/v1/audio/speech"
 
 
 class _State:
@@ -71,6 +81,57 @@ class _SpeechResponse(StreamingResponse):
             self.on_close()
 
 
+class _SpeechGuard:
+    """Checks a speech request before FastAPI reads its body: the key first, then the body's size."""
+
+    def __init__(self, app, api_key, max_body):
+        self.app, self.api_key, self.max_body = app, api_key, max_body
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] != "http" or scope["method"] != "POST" or scope["path"] != SPEECH:
+            return await self.app(scope, receive, send)
+        headers = dict(scope["headers"])
+        if self.api_key is not None and not _key_matches(headers.get(b"authorization", b""), self.api_key):
+            return await _reply(unauthorized(), scope, receive, send)
+        length = headers.get(b"content-length", b"")
+        if length.isdigit() and int(length) > self.max_body:
+            return await _reply(too_large(self.max_body), scope, receive, send)
+        body = bytearray()
+        while True:
+            message = await receive()
+            if message["type"] == "http.disconnect":
+                return
+            body += message.get("body", b"")
+            if len(body) > self.max_body:
+                return await _reply(too_large(self.max_body), scope, receive, send)
+            if not message.get("more_body"):
+                break
+        read = False
+
+        async def replay():
+            nonlocal read
+            if read:
+                return await receive()  # what comes after the body: a hang-up
+            read = True
+            return {"type": "http.request", "body": bytes(body), "more_body": False}
+
+        await self.app(scope, replay, send)
+
+
+def _key_matches(header, key):
+    scheme, _, given = header.decode("latin-1").partition(" ")
+    return scheme.lower() == "bearer" and secrets.compare_digest(given.strip().encode(), key.encode())
+
+
+async def _reply(error, scope, receive, send):
+    await JSONResponse(error.body(), status_code=error.status)(scope, receive, send)
+
+
+def max_body(config):
+    """The largest speech body accepted: input and instructions at their limits, every character escaped."""
+    return 6 * (config.max_input_chars + 4096) + 65536
+
+
 def create_app(tts=None, config=None):
     """The server's FastAPI app. Without `tts` it loads `EMA(config.device)` at startup."""
     config = config or ServerConfig()
@@ -94,7 +155,8 @@ def create_app(tts=None, config=None):
 
     app = FastAPI(title="EMA Lightning", version=__version__, lifespan=lifespan, docs_url=None, redoc_url=None)
     app.state.ema = state
-    if config.cors_origins:
+    app.add_middleware(_SpeechGuard, api_key=config.api_key, max_body=max_body(config))
+    if config.cors_origins:  # added last, so it wraps the guard and its 401s get CORS headers too
         from fastapi.middleware.cors import CORSMiddleware
 
         app.add_middleware(CORSMiddleware, allow_origins=list(config.cors_origins), allow_methods=["*"],
@@ -102,7 +164,8 @@ def create_app(tts=None, config=None):
 
     @app.exception_handler(OpenAIError)
     async def openai_error(request, error):
-        return JSONResponse(error.body(), status_code=error.status)
+        headers = {"Retry-After": "1"} if error.status == 429 else None
+        return JSONResponse(error.body(), status_code=error.status, headers=headers)
 
     @app.exception_handler(RequestValidationError)
     async def validation_error(request, error):
@@ -114,13 +177,6 @@ def create_app(tts=None, config=None):
         kind = "invalid_request_error" if error.status_code < 500 else "server_error"
         body = OpenAIError(error.status_code, str(error.detail), kind).body()
         return JSONResponse(body, status_code=error.status_code, headers=getattr(error, "headers", None))
-
-    def authorize(request: Request):
-        if config.api_key is None:
-            return
-        scheme, _, key = request.headers.get("authorization", "").partition(" ")
-        if scheme.lower() != "bearer" or not secrets.compare_digest(key.strip().encode(), config.api_key.encode()):
-            raise unauthorized()
 
     def info():
         return {"name": MODEL, "version": __version__}
@@ -151,7 +207,7 @@ def create_app(tts=None, config=None):
             return JSONResponse(not_ready().body(), status_code=503)
         return {"status": "ready"}
 
-    @app.post("/v1/audio/speech", dependencies=[Depends(authorize)])
+    @app.post(SPEECH)
     async def speech(body: SpeechRequest):
         if not state.ready:
             raise not_ready()
@@ -160,6 +216,8 @@ def create_app(tts=None, config=None):
             raise invalid("input must not be empty", "input")
         if len(text) > config.max_input_chars:
             raise invalid(f"input must be at most {config.max_input_chars} characters", "input", "string_too_long")
+        if state.streamer.full:  # before building an encoder for a request that cannot run
+            raise busy(state.streamer.limit)
         sse = body.stream_format == "sse"
         rate = body.sample_rate or (PCM_RATE if body.response_format == "pcm" else config.sample_rate)
         try:
@@ -170,8 +228,10 @@ def create_app(tts=None, config=None):
         try:
             live = await state.streamer.open(text, encoder, speed=body.speed, seed=body.seed, sample_rate=rate)
         except Busy:
+            encoder.finish()
             raise busy(state.streamer.limit) from None
         except (ValueError, TypeError) as error:  # settings EMA refused before any work
+            encoder.finish()
             raise invalid(str(error)) from None
         except StreamFailed:
             log.exception("speech failed before its first audio")
@@ -192,11 +252,10 @@ def create_app(tts=None, config=None):
 
 
 async def _audio(live):
-    try:
-        async for data in live.chunks():
-            yield data
-    except Exception:
-        log.exception("speech failed after its first audio; the response ends early")
+    # A failure here propagates, so the server closes the connection without the final chunk and the client
+    # sees an incomplete body instead of audio that merely looks finished.
+    async for data in live.chunks():
+        yield data
 
 
 async def _sse(live):

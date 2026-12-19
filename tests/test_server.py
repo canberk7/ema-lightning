@@ -324,6 +324,7 @@ def test_429_at_the_stream_limit():
 
     second, first = asyncio.run(run())
     assert assert_error(second, 429, kind="rate_limit_error")["code"] == "rate_limit_exceeded"
+    assert second.headers["retry-after"] == "1"
     assert first.status_code == 200 and len(first.content) == 2 * 2400
 
 
@@ -345,7 +346,10 @@ def test_a_failing_stream_is_a_logged_500(caplog):
     with TestClient(app) as c:
         error = assert_error(speak(c, response_format="pcm"), 500, kind="server_error")
         assert "shape" not in error["message"]
-        assert app.state.ema.streamer.active == 0
+        deadline = time.monotonic() + 10
+        while app.state.ema.streamer.active:  # the worker's end reaches the loop on its own schedule
+            assert time.monotonic() < deadline
+            time.sleep(0.01)
     assert any("before its first audio" in m for m in caplog.messages)
 
 
@@ -363,8 +367,14 @@ def test_a_slow_reader_keeps_its_slot():
         reading = asyncio.Event()
         unblock = asyncio.Event()
 
+        sent = False
+
         async def receive():
-            return {"type": "http.request", "body": request, "more_body": False}
+            nonlocal sent
+            if not sent:
+                sent = True
+                return {"type": "http.request", "body": request, "more_body": False}
+            await asyncio.Event().wait()  # the client never hangs up
 
         async def send(message):
             if message["type"] == "http.response.body" and message.get("body"):
@@ -428,6 +438,79 @@ def test_closing_twice_keeps_the_slot_until_the_worker_ends():
     assert released == []
     speech.let_go()  # the worker ends
     assert released == [1]
+
+
+def asgi_post(body, headers=(), spec="2.4"):
+    """A raw ASGI call of the speech endpoint: (scope, receive, sent messages, how many receives)."""
+    scope = {"type": "http", "asgi": {"version": "3.0", "spec_version": spec}, "http_version": "1.1",
+             "method": "POST", "scheme": "http", "path": "/v1/audio/speech", "raw_path": b"/v1/audio/speech",
+             "query_string": b"", "root_path": "", "client": ("127.0.0.1", 1), "server": ("test", 80),
+             "headers": [(b"host", b"test"), (b"content-type", b"application/json"), *headers]}
+    parts = [body[i:i + 65536] for i in range(0, len(body), 65536)] or [b""]
+    sent, received = [], []
+
+    async def receive():
+        if len(received) < len(parts):
+            received.append(1)
+            return {"type": "http.request", "body": parts[len(received) - 1], "more_body": len(received) < len(parts)}
+        await asyncio.Event().wait()
+
+    async def send(message):
+        sent.append(message)
+
+    return scope, receive, sent, received
+
+
+def test_a_failure_after_the_first_audio_leaves_the_body_incomplete():
+    class Breaks:
+        def stream(self, text, **kwargs):
+            return iter(self._chunks())
+
+        def _chunks(self):
+            yield np.zeros(2400, np.float32)
+            raise RuntimeError("the decoder broke")
+
+    app = create_app(Breaks(), FAST)
+    scope, receive, sent, _ = asgi_post(json.dumps({"input": TEXT, "response_format": "pcm"}).encode())
+
+    async def run():
+        async with app.router.lifespan_context(app):
+            with pytest.raises(Exception) as raised:  # older Starlette wraps it in an ExceptionGroup
+                await app(scope, receive, lambda m: _record(sent, m))
+            assert "decoder broke" in repr(raised.value)
+
+    asyncio.run(run())
+    bodies = [m for m in sent if m["type"] == "http.response.body"]
+    assert bodies and bodies[0]["body"] and all(m.get("more_body") for m in bodies)  # no final chunk
+
+
+async def _record(sent, message):
+    sent.append(message)
+
+
+def test_speech_bodies_are_bounded_before_they_are_read(ema):
+    app = create_app(ema, ServerConfig(warmup=False, api_key="secret", max_input_chars=100))
+    key = (b"authorization", b"Bearer secret")
+    limit = 6 * (100 + 4096) + 65536
+    huge = json.dumps({"input": "a" * (10 * limit)}).encode()
+
+    async def call(body, headers):
+        scope, receive, sent, received = asgi_post(body, headers)
+        await app(scope, receive, lambda m: _record(sent, m))
+        start = next(m for m in sent if m["type"] == "http.response.start")
+        error = json.loads(b"".join(m.get("body", b"") for m in sent if m["type"] == "http.response.body"))
+        return start["status"], error["error"], len(received)
+
+    async def run():
+        async with app.router.lifespan_context(app):
+            return [await call(huge, [(b"content-length", str(len(huge)).encode())]),  # no key
+                    await call(huge, [key, (b"content-length", str(len(huge)).encode())]),
+                    await call(huge, [key])]  # chunked: no length given
+
+    (no_key, declared, chunked) = asyncio.run(run())
+    assert no_key[:1] == (401,) and no_key[2] == 0  # refused before reading anything
+    assert declared[0] == 413 and declared[1]["code"] == "request_too_large" and declared[2] == 0
+    assert chunked[0] == 413 and chunked[2] <= limit // 65536 + 1  # stopped reading just past the limit
 
 
 # Hanging up
