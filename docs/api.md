@@ -91,7 +91,20 @@ Joined together, the chunks match `say()` to within rounding with the same seed
 and other settings. See [Options](#options).
 
 Safe to call from many threads at once; streams and `say()` calls share the same
-queues. Close the iterator to drop the rest of that text's work.
+queues.
+
+`stream()` returns a `Stream`: iterate it for the chunks. The text is submitted
+when the first chunk is asked for. `cancel()` stops it from any thread, for
+example when a caller hangs up: the rest of that text's work is dropped, and a
+thread waiting for the next chunk wakes and its loop ends. `cancel()` can be
+called more than once. `close()` does the same, and so does leaving a
+`with tts.stream(text) as chunks:` block.
+
+```python
+chunks = tts.stream(text)
+# on another thread, when the caller hangs up:
+chunks.cancel()
+```
 
 ### Streaming many texts at once
 

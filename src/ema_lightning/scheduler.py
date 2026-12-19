@@ -54,7 +54,10 @@ class Request:
         self.left = 0  # windows still to deliver
 
     def cancel(self):
-        self.closed = True
+        """Hang up, from any thread: the loop drops this caller's work, and a reader waiting on the outbox wakes."""
+        if not self.closed:
+            self.closed = True
+            self.outbox.put(DONE)
 
     def finish(self, error=None):
         if not self.closed:
