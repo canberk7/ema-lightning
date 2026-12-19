@@ -43,6 +43,17 @@ def test_decoder_upsamples_with_pytorch_kernel_on_cpu(decoder, monkeypatch):
     assert torch.allclose(audio, expected, atol=1e-6)
 
 
+def test_decoder_upsampling_follows_cpu_autocast(decoder, monkeypatch):
+    z, lengths = torch.randn(2, 64, 17), torch.tensor([17, 11])
+    with monkeypatch.context() as m, torch.autocast("cpu", dtype=torch.bfloat16):
+        m.setattr(decoder_module, "_upsample", lambda up, x: up(x))
+        expected = decoder(z, lengths)
+    with torch.autocast("cpu", dtype=torch.bfloat16):
+        audio = decoder(z, lengths)
+    assert audio.dtype == expected.dtype == torch.bfloat16
+    assert torch.allclose(audio.float(), expected.float(), atol=1e-2)
+
+
 def test_decoder_leaves_onednn_on_for_other_threads(decoder):
     z = torch.randn(1, 64, 40)
     alone = decoder(z)
