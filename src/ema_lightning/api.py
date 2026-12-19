@@ -163,6 +163,7 @@ class Stream:
         if hasattr(self, "_lock"):
             self.cancel()
 
+
 class EMA:
     def __init__(self, device="auto"):
         device = torch.device(("cuda" if torch.cuda.is_available() else "cpu") if device == "auto" else device)
