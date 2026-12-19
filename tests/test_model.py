@@ -3,9 +3,9 @@ import time
 
 import torch
 import torch.nn as nn
+from torch.profiler import profile
 
-import ema_lightning.decoder as decoder_module
-from ema_lightning.decoder import Decoder
+from ema_lightning.decoder import Decoder, Upsample
 from ema_lightning.model import masked_group_norm
 
 
@@ -32,24 +32,21 @@ def test_text_stage_is_exact_under_padding(model):
 
 def test_decoder_upsamples_with_pytorch_kernel_on_cpu(decoder, monkeypatch):
     z, lengths = torch.randn(2, 64, 17), torch.tensor([17, 11])
-    with monkeypatch.context() as m:
-        m.setattr(decoder_module, "_upsample", lambda up, x: up(x))
-        expected = decoder(z, lengths)
-    calls = []
-    forward = nn.ConvTranspose1d.forward
-    monkeypatch.setattr(nn.ConvTranspose1d, "forward", lambda self, *a: calls.append(1) or forward(self, *a))
-    audio = decoder(z, lengths)
-    assert not calls  # nn.ConvTranspose1d would pick oneDNN on a CPU
-    assert torch.allclose(audio, expected, atol=1e-6)
+    with profile() as prof:
+        audio = decoder(z, lengths)
+    ops = {e.key: e.count for e in prof.key_averages()}
+    assert ops.get("aten::slow_conv_transpose2d") == len(decoder.ups)
+    assert "aten::conv_transpose1d" not in ops  # picks oneDNN on a CPU
+    monkeypatch.setattr(Upsample, "forward", nn.ConvTranspose1d.forward)
+    assert torch.allclose(audio, decoder(z, lengths), atol=1e-6)
 
 
 def test_decoder_upsampling_follows_cpu_autocast(decoder, monkeypatch):
     z, lengths = torch.randn(2, 64, 17), torch.tensor([17, 11])
-    with monkeypatch.context() as m, torch.autocast("cpu", dtype=torch.bfloat16):
-        m.setattr(decoder_module, "_upsample", lambda up, x: up(x))
-        expected = decoder(z, lengths)
     with torch.autocast("cpu", dtype=torch.bfloat16):
         audio = decoder(z, lengths)
+        monkeypatch.setattr(Upsample, "forward", nn.ConvTranspose1d.forward)
+        expected = decoder(z, lengths)
     assert audio.dtype == expected.dtype == torch.bfloat16
     assert torch.allclose(audio.float(), expected.float(), atol=1e-2)
 

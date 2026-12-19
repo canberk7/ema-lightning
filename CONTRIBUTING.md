@@ -79,7 +79,7 @@ python -m pytest -q
 | `test_api.py` | The public calls: `say()`, `stream()`, sample rates, seeds, lists, empty text, bad settings, files, leaving a stream early |
 | `test_playhead.py` | Both queues' order, overflow, one window size per batch, hang-ups, a failure in each stage, many threads. Runs on a recording stand-in engine, so batch contents are checked exactly |
 | `test_engine.py` | Windows, padding to the decoder sizes, the batch-size ladder, the bucketed path against the plain path |
-| `test_model.py` | The model and the decoder are exact under padding |
+| `test_model.py` | The model and the decoder are exact under padding; on a CPU the decoder upsamples without oneDNN and leaves it on for other threads |
 | `test_chunker.py` | Cutting text into sentences and clauses, with pauses |
 | `test_frontend.py` | Cleaning, normalizer-tr with the fallback policy, the alphabet |
 | `test_audio.py` | Resampling and WAV writing |
