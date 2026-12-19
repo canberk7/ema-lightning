@@ -23,7 +23,7 @@ fi
 check() {
   result=$(curl -sS -o "/tmp/speech.$1" -w '%{http_code} %{content_type}' http://127.0.0.1:8000/v1/audio/speech \
     -H "Content-Type: application/json" \
-    -d "{\"model\": \"ema-lightning\", \"voice\": \"alloy\", \"input\": \"Merhaba, bugün hava çok güzel.\", \"response_format\": \"$1\"}")
+    -d "{\"model\": \"ema-lightning\", \"voice\": \"alloy\", \"input\": \"Merhaba, bug\\u00fcn hava \\u00e7ok g\\u00fczel.\", \"response_format\": \"$1\"}")
   size=$(wc -c < "/tmp/speech.$1")
   rm -f "/tmp/speech.$1"
   echo "$1: ${result}, ${size} bytes"
