@@ -24,13 +24,13 @@ print('\n'.join(p['dependencies'] + x.get('server', []) + x.get('codecs', [])))"
     && pip install -r /tmp/requirements.txt \
     && rm /tmp/requirements.txt /tmp/pyproject.toml
 
-# The weights (about 34 MB) are part of the image, so the server starts without a network.
-RUN python -c "from huggingface_hub import hf_hub_download; \
-[hf_hub_download('canberkkkkkk/ema-lightning', f) for f in ('config.json', 'ema.pt', 'decoder.pt')]"
-
 COPY pyproject.toml README.md LICENSE /tmp/ema/
 COPY src /tmp/ema/src
 RUN pip install --no-deps /tmp/ema && rm -rf /tmp/ema
+
+# The weights (about 34 MB) are part of the image, so the server starts without a network. Loading the model
+# once downloads exactly the files it needs.
+RUN python -c "from ema_lightning import EMA; EMA('cpu')"
 
 # The measured batch size is cached in ~/.cache/ema_lightning; mount a volume there to keep it.
 USER 1000
@@ -43,7 +43,9 @@ ENV HF_HUB_OFFLINE=1 \
 
 EXPOSE 8000
 
-HEALTHCHECK --interval=30s --timeout=5s --start-period=120s --retries=3 \
+# Warmup takes a minute or more on a CPU and a few minutes on a GPU, which compiles first. The long start
+# period costs nothing: the first success ends it.
+HEALTHCHECK --interval=30s --timeout=5s --start-period=600s --start-interval=5s --retries=3 \
     CMD ["python", "-c", "import os, urllib.request; urllib.request.urlopen('http://127.0.0.1:' + os.environ.get('EMA_PORT', '8000') + '/ready', timeout=4)"]
 
 CMD ["ema-server"]

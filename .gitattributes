@@ -5,3 +5,4 @@
 *.yml text eol=lf
 *.pt binary
 *.wav binary
+*.sh text eol=lf
