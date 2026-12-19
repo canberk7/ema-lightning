@@ -1,6 +1,10 @@
+import threading
+import time
+
 import torch
 import torch.nn as nn
 
+import ema_lightning.decoder as decoder_module
 from ema_lightning.decoder import Decoder
 from ema_lightning.model import masked_group_norm
 
@@ -24,6 +28,39 @@ def test_text_stage_is_exact_under_padding(model):
         assert torch.allclose(h[i, :row.numel()], h1[0], atol=1e-5)
         assert torch.allclose(dur[i, :row.numel()], d1[0], atol=1e-5)
         assert (dur[i, row.numel():] == 0).all()
+
+
+def test_decoder_upsamples_with_pytorch_kernel_on_cpu(decoder, monkeypatch):
+    z, lengths = torch.randn(2, 64, 17), torch.tensor([17, 11])
+    with monkeypatch.context() as m:
+        m.setattr(decoder_module, "_upsample", lambda up, x: up(x))
+        expected = decoder(z, lengths)
+    calls = []
+    forward = nn.ConvTranspose1d.forward
+    monkeypatch.setattr(nn.ConvTranspose1d, "forward", lambda self, *a: calls.append(1) or forward(self, *a))
+    audio = decoder(z, lengths)
+    assert not calls  # nn.ConvTranspose1d would pick oneDNN on a CPU
+    assert torch.allclose(audio, expected, atol=1e-6)
+
+
+def test_decoder_leaves_onednn_on_for_other_threads(decoder):
+    z = torch.randn(1, 64, 40)
+    alone = decoder(z)
+    outputs, done, seen = [], threading.Event(), set()
+
+    def decode():
+        for _ in range(10):
+            outputs.append(decoder(z))
+        done.set()
+
+    worker = threading.Thread(target=decode)
+    worker.start()
+    while not done.is_set():  # what any other thread sees while the decoder runs
+        seen.add(torch.backends.mkldnn.enabled)
+        time.sleep(0)
+    worker.join()
+    assert seen == {True}
+    assert all(torch.allclose(out, alone, atol=1e-6) for out in outputs)
 
 
 def test_decoder_is_exact_under_padding():
