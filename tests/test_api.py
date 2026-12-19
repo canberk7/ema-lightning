@@ -171,7 +171,7 @@ def test_a_broken_batch_size_cache_never_fails_say(tts, monkeypatch, tmp_path, d
     assert tts._batch_size in (1, 2, 4, 8)
 
 
-def test_batch_size_cache_is_written_whole_and_survives_a_reader(tts, monkeypatch, tmp_path):
+def test_batch_size_cache_is_replaced_atomically(tts, monkeypatch, tmp_path):
     import json
 
     import ema_lightning.api as api
@@ -181,6 +181,14 @@ def test_batch_size_cache_is_written_whole_and_survives_a_reader(tts, monkeypatc
     size = tts.best_batch_size()
     assert list(json.loads(api.CACHE.read_text()).values()) == [size]
     assert [p.name for p in api.CACHE.parent.iterdir()] == ["batch.json"]
+
+    def boom(*_):
+        raise OSError("disk full")
+
+    before = api.CACHE.read_text()
+    monkeypatch.setattr(api.os, "replace", boom)
+    api._write_cache({"other": 3})
+    assert api.CACHE.read_text() == before and [p.name for p in api.CACHE.parent.iterdir()] == ["batch.json"]
 
 
 def test_batch_size_falls_back_to_one_when_nothing_fits(tts, monkeypatch, tmp_path):
@@ -196,6 +204,7 @@ def test_batch_size_falls_back_to_one_when_nothing_fits(tts, monkeypatch, tmp_pa
     monkeypatch.setattr(torch.cuda, "empty_cache", lambda: None)
     tts._batch_size = None
     assert tts.best_batch_size() == 1
+    assert not api.CACHE.exists()  # a transient out-of-memory is not pinned on disk
 
 
 def test_cache_dir_on_windows_uses_localappdata(monkeypatch, tmp_path):
@@ -227,6 +236,11 @@ def test_speeches_compare_and_hold_read_only_audio(tts):
     assert a == b and a != tts.say(TEXT, seed=2)
     with pytest.raises(ValueError, match="read-only"):
         a.audio[0] = 1.0
+
+
+def test_numpy_integer_sample_rates_are_accepted(tts):
+    s = tts.say(TEXT, seed=0, sample_rate=np.int64(16000))
+    assert s.sample_rate == 16000 and type(s.sample_rate) is int
 
 
 @pytest.mark.parametrize("rate", [48000.0, 24000.5, True, "48000"])

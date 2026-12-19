@@ -223,16 +223,19 @@ class Fatal(BaseException):
     pass
 
 
-def test_a_dying_loop_fails_callers_and_restarts_on_the_next_submit():
+@pytest.mark.parametrize("fatal", [Fatal, SystemExit])
+def test_a_dying_loop_fails_callers_and_restarts_on_the_next_submit(fatal):
     engine = Recorder()
     playhead = Playhead(engine, lambda: 1)
     original = engine.think
-    engine.think = lambda pieces: (_ for _ in ()).throw(Fatal("gone"))
-    first, second = submit_together(playhead, [sentences(1, 2), sentences(2, 1)])
-    thread = playhead.thread
+    engine.think = lambda pieces: (_ for _ in ()).throw(fatal("gone"))
+    with playhead.cond:  # the loop cannot start its turn, let alone die, before the thread is read
+        first, second = [playhead.submit(p, 1.0) for p in [sentences(1, 2), sentences(2, 1)]]
+        thread = playhead.thread
     for r in (first, second):
-        with pytest.raises(Fatal):
+        with pytest.raises(RuntimeError, match="playhead stopped") as caught:  # never SystemExit in a caller's thread
             drain(r)
+        assert isinstance(caught.value.__cause__.__cause__, fatal)
     thread.join(timeout=10)
     assert not thread.is_alive()
     engine.think = original

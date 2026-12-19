@@ -11,12 +11,14 @@
   own exception, chained to the original.
 - Fixed: `say([...])` cancels every submitted request when one fails part way.
 - Fixed: the text frontend no longer drops digits on many short records
-  (`"5 " * 3799`): blocks are also split by word count, and a `limit_exceeded`
-  from normalizer-tr splits the block and retries. Fallbacks to the raw text are
+  (`"5 " * 3799`): a `limit_exceeded` from normalizer-tr splits the block
+  (preferably after a sentence end) and retries. Fallbacks to the raw text are
   logged.
 - Changed: `Speech.audio` is read-only and excluded from `==`, so comparing two
-  `Speech` objects works. `sample_rate` must be an `int` (`48000.0` is rejected).
-- Changed: `lightning()` reports through `logging` (INFO) instead of `print`.
+  `Speech` objects works. `sample_rate` must be an integer (`48000.0` is
+  rejected; NumPy integers are accepted).
+- Changed: `lightning()` reports through `logging` (INFO) instead of `print`;
+  call `logging.basicConfig(level=logging.INFO)` to see the ready message.
 
 ## 1.1.2
 
