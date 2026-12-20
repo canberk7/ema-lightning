@@ -3,17 +3,17 @@
 Entries that change how text is read or alter a default carry a **Breaking** or
 **Behavior** note.
 
-## Unreleased
+## 1.2.0
 
 - **Breaking:** the minimum dependencies are raised to `torch>=2.6` and
   `normalizer-tr>=0.8`. Older PyTorch releases allow arbitrary code execution
   through `torch.load(..., weights_only=True)` (CVE-2025-32434), which the
   package relies on to load its weights.
-- The package ships a `py.typed` marker, so type checkers use its annotations.
 - **Breaking:** `Speech.audio` is read-only and left out of `==`, so comparing
   two `Speech` objects no longer raises. Copy the array to change it.
 - **Breaking:** `sample_rate` must be an integer: `48000.0` is rejected. NumPy
   integers are accepted.
+- The package ships a `py.typed` marker, so type checkers use its annotations.
 - **Behavior:** `lightning()` reports through `logging` (INFO, logger
   `ema_lightning.api`) instead of printing; call
   `logging.basicConfig(level=logging.INFO)` to see the ready message.

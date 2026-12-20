@@ -5,8 +5,8 @@ type: software
 authors:
   - family-names: Aslan
     given-names: Canberk
-date-released: 2026-10-11
-version: 1.1.2
+date-released: 2026-12-20
+version: 1.2.0
 license: Apache-2.0
 url: https://huggingface.co/canberkkkkkk/ema-lightning
 repository-code: https://github.com/canberk7/ema-lightning
