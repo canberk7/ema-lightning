@@ -1,5 +1,16 @@
 # Changelog
 
+Entries that change how text is read or alter a default carry a **Breaking** or
+**Behavior** note.
+
+## Unreleased
+
+- **Breaking:** the minimum dependencies are raised to `torch>=2.6` and
+  `normalizer-tr>=0.8`. Older PyTorch releases allow arbitrary code execution
+  through `torch.load(..., weights_only=True)` (CVE-2025-32434), which the
+  package relies on to load its weights.
+- The package ships a `py.typed` marker, so type checkers use its annotations.
+
 ## 1.1.2
 
 - Text frontend on normalizer-tr 0.6. Brand names keep their reading with
@@ -7,6 +18,11 @@
   "instagramda", `WhatsApp'tan` → "vatsaptan") instead of being spelled letter
   by letter. `Instagram` is now read as "instagram" and `WhatsApp` as "vatsap".
   Any later normalizer-tr 0.x release is accepted too.
+
+## 1.1.1
+
+- Tag only: raised the normalizer-tr requirement to `>=0.6,<1`. The package
+  metadata still said 1.1.0, so this code shipped as 1.1.2.
 
 ## 1.1.0
 
@@ -35,6 +51,11 @@
   karaoke and alignment. Adds the `Word` dataclass. Thanks to
   [@batuhanozkose](https://github.com/batuhanozkose)
   ([#3](https://github.com/canberk7/ema-lightning/pull/3)).
+
+## 1.0.2
+
+- Tag only: the merge of word timings (`Speech.words`). The package metadata
+  still said 1.0.1, so this code shipped as 1.0.3.
 
 ## 1.0.1
 

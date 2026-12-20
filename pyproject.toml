@@ -42,12 +42,14 @@ Model = "https://huggingface.co/canberkkkkkk/ema-lightning"
 Documentation = "https://github.com/canberk7/ema-lightning#documentation"
 Normalizer = "https://github.com/erdemtuna/normalizer-tr"
 Repository = "https://github.com/canberk7/ema-lightning"
+Issues = "https://github.com/canberk7/ema-lightning/issues"
+Changelog = "https://github.com/canberk7/ema-lightning/blob/main/CHANGELOG.md"
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/ema_lightning"]
 
 [tool.hatch.build.targets.sdist]
-include = ["src", "tests", "docs", "examples", "benches", "README.md", "CHANGELOG.md", "CONTRIBUTING.md", "PERFORMANCE.md", "LICENSE", "pyproject.toml"]
+include = ["src", "tests", "docs", "examples", "benches", "README.md", "CHANGELOG.md", "CONTRIBUTING.md", "PERFORMANCE.md", "SECURITY.md", "CITATION.cff", "AGENTS.md", "LICENSE", "pyproject.toml"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

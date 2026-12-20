@@ -2,8 +2,12 @@ __pycache__/
 *.py[cod]
 .pytest_cache/
 .ruff_cache/
+.venv/
 build/
 dist/
 *.egg-info/
 *.wav
+*.pt
+.env
+clips/
 .DS_Store

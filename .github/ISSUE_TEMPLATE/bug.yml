@@ -1,0 +1,76 @@
+name: Bug report
+description: Wrong audio, a crash or a wrong result from ema-lightning
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Do not include private or customer text. Attach audio only if you made it with a fixed seed.
+  - type: textarea
+    id: text
+    attributes:
+      label: text
+      description: The exact text you passed to `say()` or `stream()`.
+    validations:
+      required: true
+  - type: input
+    id: speed
+    attributes:
+      label: speed
+      placeholder: "1.0"
+    validations:
+      required: true
+  - type: input
+    id: seed
+    attributes:
+      label: seed
+      description: The seed you passed, or `speech.seed` if it was random.
+    validations:
+      required: true
+  - type: input
+    id: sample_rate
+    attributes:
+      label: sample_rate
+      placeholder: "48000"
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected and actual
+      description: What you expected to hear or get, and what happened.
+    validations:
+      required: true
+  - type: input
+    id: package_version
+    attributes:
+      label: ema-lightning version
+      placeholder: "1.2.3"
+    validations:
+      required: true
+  - type: input
+    id: torch_version
+    attributes:
+      label: torch version
+    validations:
+      required: true
+  - type: input
+    id: normalizer_version
+    attributes:
+      label: normalizer-tr version
+    validations:
+      required: true
+  - type: input
+    id: device
+    attributes:
+      label: Device
+      description: For example `cpu`, or the GPU model and whether `lightning()` was used.
+    validations:
+      required: true
+  - type: checkboxes
+    id: checked
+    attributes:
+      label: Checks
+      options:
+        - label: I checked the reading with normalizer-tr directly (`Normalizer().normalize(text, ambiguity_policy="fallback")`), or the problem is not about how text is read.
+          required: true

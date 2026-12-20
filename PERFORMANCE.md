@@ -8,6 +8,10 @@ candidate's own text normalizer, before the switch to normalizer-tr.
 
 Freya-TR-Eval, all 495 sentences, three seeds, raw text in.
 
+The 0.92% word error rate was measured with the pre-normalizer-tr frontend. The
+package now reads text through normalizer-tr, so the figure must be re-measured
+before it is quoted for the current release.
+
 | Metric | Value |
 |---|---|
 | Word error rate | 0.92% (0.79 to 1.05 across seeds) |
