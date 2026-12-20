@@ -84,6 +84,13 @@ def test_a_split_prefers_the_sentence_end_nearest_the_middle():
     assert halve(["10", "kg"]) == 1
 
 
+def test_a_split_keeps_titles_with_the_name():
+    assert halve("Ders bitti. Dr. Ayşe eve döndü.".split()) == 2
+    assert halve("Bugün Prof. Dr. Ayşe bize geldi.".split()) == 4
+    assert halve("Bugün DR. Ayşe geldi.".split()) == 1
+    assert halve(["Dr.", "Ayşe"]) == 1  # the only possible cut
+
+
 def test_fallback_to_raw_text_is_logged(caplog):
     class Broken:
         def normalize(self, *_, **__):

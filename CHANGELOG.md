@@ -3,6 +3,11 @@
 Entries that change how text is read or alter a default carry a **Breaking** or
 **Behavior** note.
 
+## Unreleased
+
+- **Behavior:** When retrying a long passage after a normalizer limit, prefer
+  to keep titles such as `Dr.` and `Prof.` with the following name.
+
 ## 1.2.0
 
 - **Breaking:** the minimum dependencies are raised to `torch>=2.6` and

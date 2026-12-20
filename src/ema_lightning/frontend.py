@@ -16,6 +16,7 @@ log = logging.getLogger(__name__)
 POLICY = "fallback"
 BLOCK_BYTES = 8 * 1024
 SENTENCE_END = (".", "!", "?", ";")
+TITLES = frozenset({"dr.", "prof.", "doç.", "uzm.", "av.", "sn."})
 TURKISH = frozenset("çğıöşüÇĞİÖŞÜ")
 TYPOGRAPHY = str.maketrans({"’": "'", "‘": "'", "ʼ": "'", "´": "'", "`": "'", "“": '"', "”": '"', "„": '"',
                             "«": '"', "»": '"', "–": "-", "—": "-", "−": "-", "…": "..."})
@@ -55,17 +56,22 @@ class Frontend:
 
 
 def halve(words):
-    """Where to cut a word list in two: after the sentence end nearest the middle, else at the middle.
+    """Prefer a nearby sentence end, then the nearest gap that keeps a title with its name.
 
     A cut inside a phrase can change how it is read ("10 kg" read alone is "on kg", not "on kilogram").
     """
     middle = len(words) // 2
     reach = max(1, len(words) // 4)
+    fallback = None
     for offset in range(reach + 1):
         for i in (middle - offset, middle + offset):
-            if 0 < i < len(words) and words[i - 1].endswith(SENTENCE_END):
+            if not 0 < i < len(words) or words[i - 1].lower() in TITLES:
+                continue
+            if words[i - 1].endswith(SENTENCE_END):
                 return i
-    return middle
+            if fallback is None:
+                fallback = i
+    return fallback if fallback is not None else middle
 
 
 def blocks(text):
