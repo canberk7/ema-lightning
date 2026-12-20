@@ -84,6 +84,16 @@ def test_a_split_prefers_the_sentence_end_nearest_the_middle():
     assert halve(["10", "kg"]) == 1
 
 
+def test_a_split_does_not_follow_an_abbreviation_or_ordinal():
+    read = Frontend(VOCAB).read
+    words = "bir iki üç Dr. Ahmet dört beş altı".split()
+    assert halve(words) == 4  # on its own, "Dr." looks like a sentence end
+    assert halve(words, read) != 4
+    assert halve("bir iki üç 3. kat dört beş altı".split(), read) != 4
+    assert halve("Ali geldi. Dr. Ahmet dört beş".split(), read) == 2
+    assert halve("bir iki geldi. dört beş altı".split(), read) == 3
+
+
 def test_fallback_to_raw_text_is_logged(caplog):
     class Broken:
         def normalize(self, *_, **__):
