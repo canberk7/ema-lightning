@@ -10,6 +10,25 @@ Entries that change how text is read or alter a default carry a **Breaking** or
   through `torch.load(..., weights_only=True)` (CVE-2025-32434), which the
   package relies on to load its weights.
 - The package ships a `py.typed` marker, so type checkers use its annotations.
+- **Breaking:** `Speech.audio` is read-only and left out of `==`, so comparing
+  two `Speech` objects no longer raises. Copy the array to change it.
+- **Breaking:** `sample_rate` must be an integer: `48000.0` is rejected. NumPy
+  integers are accepted.
+- **Behavior:** `lightning()` reports through `logging` (INFO, logger
+  `ema_lightning.api`) instead of printing; call
+  `logging.basicConfig(level=logging.INFO)` to see the ready message.
+- Fixed: a corrupt or unwritable batch-size cache no longer fails `say()`; the
+  value is kept in memory and the cache is written atomically. On Windows the
+  cache lives in `%LOCALAPPDATA%\ema_lightning`. If even batch size 1 runs out of
+  memory, the size is 1 for that run and is not cached.
+- Fixed: if the playhead loop dies, every waiting caller gets the error instead
+  of hanging, and the next request restarts the loop. Each caller receives its
+  own exception, chained to the original.
+- Fixed: `say([...])` cancels every submitted request when one fails part way.
+- Fixed: the text frontend no longer drops digits on many short records
+  (`"5 " * 3799`): a `limit_exceeded` from normalizer-tr splits the block
+  (preferably after a sentence end) and retries. Fallbacks to the raw text are
+  logged.
 
 ## 1.1.2
 
