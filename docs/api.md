@@ -34,8 +34,10 @@ Without it, or on a CPU, everything works the same, just slower.
 4. Runs a fixed sentence through the plain and the fast path, at both window
    sizes, and compares them. If they disagree, the fast path stays off and a
    warning says so.
-5. Prints the number of graphs, the build time, the first audio of a stream, how
-   long `say()` takes for a short sentence, and the batch size.
+5. Logs (`logging`, INFO, logger `ema_lightning.api`) the number of graphs, the
+   build time, the first audio of a stream, how long `say()` takes for a short
+   sentence, and the batch size. Call `logging.basicConfig(level=logging.INFO)`
+   to see it.
 
 Without CUDA it warns and returns immediately; everything keeps working on the
 plain path. Calling it twice is harmless.
@@ -44,7 +46,9 @@ plain path. Calling it twice is harmless.
 
 The smallest batch that reaches 90% of this device's best throughput. Measured
 once per device (1 to 128 on CUDA, 1 to 8 on CPU) and cached in
-`$XDG_CACHE_HOME/ema_lightning/batch_size_v2.json` (default `~/.cache`). It is the
+`$XDG_CACHE_HOME/ema_lightning/batch_size_v2.json` (default `~/.cache`), or in
+`%LOCALAPPDATA%\ema_lightning\batch_size_v2.json` on Windows. An unreadable or
+unwritable cache only costs a new measurement. It is the
 most sentences or windows that go into one batch, and `lightning()` records graphs
 up to it.
 
@@ -147,15 +151,17 @@ it returns every text's audio at once, in order.
 |---|---|---|
 | `speed` | A number from 0.25 to 4; 1.0 is the natural pace | 1.0 |
 | `seed` | A non-negative integer, or `None` for a random one | Random; returned in `speech.seed` by `say()` |
-| `sample_rate` | 48000, 24000, 16000 or 8000 | 48000 |
+| `sample_rate` | 48000, 24000, 16000 or 8000, as an integer (NumPy integers work; `48000.0` does not) | 48000 |
 
 ## `Speech`
 
-A frozen dataclass.
+A frozen dataclass. `audio` is read-only (copy it to change it) and is left out of
+`==`: two `Speech` objects are equal when every other field is. Compare audio with
+`np.array_equal(a.audio, b.audio)`.
 
 | Field | Meaning |
 |---|---|
-| `audio` | float32 NumPy array, mono, in [-1, 1] |
+| `audio` | float32 NumPy array, mono, in [-1, 1], read-only |
 | `sample_rate` | Samples per second |
 | `duration` | Seconds |
 | `seed` | The seed that produced it; pass it back to reproduce the audio (to within floating-point rounding when other work shares the GPU) |
