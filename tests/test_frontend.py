@@ -1,5 +1,6 @@
 import random
 import types
+import unicodedata
 
 import normalizer_tr
 import pytest
@@ -77,6 +78,29 @@ def test_long_text_is_normalized_in_safe_blocks():
 )
 def test_reads_numbers_and_notation_aloud(text, spoken):
     assert Frontend(VOCAB)(text) == spoken
+
+
+@real_normalizer
+@pytest.mark.parametrize("invisible", ["\u00ad", "\u200b", "\u200c", "\u2060", "\ufeff", "\u00ad\n", "\u00ad\r\n \t"])
+def test_invisible_characters_do_not_split_or_spell_words(invisible):
+    assert Frontend(VOCAB)(f"Bu söz{invisible}cük 5 kez geçti.") == "bu sözcük beş kez geçti."
+
+
+@real_normalizer
+@pytest.mark.parametrize("text, spoken", [
+    ("12\u00ad\n34 sayfa", "on iki otuz dört sayfa"),
+    ("son\u00ad\n5 kişi", "son beş kişi"),
+    ("son.\u00ad\nYeni cümle", "son. yeni cümle"),
+])
+def test_a_soft_hyphen_joins_lines_only_inside_a_word(text, spoken):
+    assert Frontend(VOCAB)(text) == spoken
+
+
+@real_normalizer
+@pytest.mark.parametrize("text", ["Şu çocuğun İstanbul'da gözü ışıldıyor.", "Hâlâ kâğıt, millî, sükûnet"])
+def test_decomposed_letters_read_like_composed_ones(text):
+    f = Frontend(VOCAB)
+    assert f(unicodedata.normalize("NFD", text)) == f(text)
 
 
 @real_normalizer
