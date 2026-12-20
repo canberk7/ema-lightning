@@ -2,11 +2,11 @@
 
 ## normalizer-tr
 
-The package requires `normalizer-tr>=0.6,<1`; only the release named here was
+The package requires `normalizer-tr>=0.8,<1`; only the release named here was
 checked. The text examples in
 [text.md](text.md) were checked against normalizer-tr 0.10.0, the release current
 when this page was written. Ordinals such as `3. kat` show how readings move
-between minors: 0.9 and later read it as "üçüncü kat", 0.6 to 0.8 as "üç. kat".
+between minors: 0.9 and later read it as "üçüncü kat", 0.8 as "üç. kat".
 
 Readings come from normalizer-tr, so they can change between its minor releases:
 a brand name, an abbreviation or a symbol may be read differently after an
@@ -26,6 +26,8 @@ Reading changes that come with a normalizer-tr bump are noted in the
 
 ## Python and PyTorch
 
-CPython 3.11, 3.12, 3.13 and 3.14 are tested in CI on a CPU. `torch>=2.1` is
-required; `lightning()` needs an NVIDIA GPU and falls back to the plain path
-without one.
+CPython 3.11, 3.12, 3.13 and 3.14 are tested in CI on a CPU on Linux, and CPython
+3.13 on Windows and macOS. CI also runs the lowest supported dependencies and the
+newest normalizer-tr. `torch>=2.6` is required (older releases allow a
+`weights_only` bypass, CVE-2025-32434); `lightning()` needs an NVIDIA GPU and
+falls back to the plain path without one.

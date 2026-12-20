@@ -5,6 +5,10 @@ Entries that change how text is read or alter a default carry a **Breaking** or
 
 ## Unreleased
 
+- **Breaking:** the minimum dependencies are raised to `torch>=2.6` and
+  `normalizer-tr>=0.8`. Older PyTorch releases allow arbitrary code execution
+  through `torch.load(..., weights_only=True)` (CVE-2025-32434), which the
+  package relies on to load its weights.
 - The package ships a `py.typed` marker, so type checkers use its annotations.
 
 ## 1.1.2

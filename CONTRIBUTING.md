@@ -103,8 +103,8 @@ CI runs both on CPython 3.11, 3.12, 3.13 and 3.14 without weights or a GPU.
 
 Releases are made by the owner only:
 
-1. Bump the version in `pyproject.toml`, `src/ema_lightning/__init__.py` and
-   `CITATION.cff` (`version` and `date-released`).
+1. Bump the version in `pyproject.toml` (`__version__` is read from the package
+   metadata) and in `CITATION.cff` (`version` and `date-released`).
 2. Add the changes to `CHANGELOG.md`.
 3. Re-measure [PERFORMANCE.md](PERFORMANCE.md) if the model or frontend changed,
    and re-check the examples in [docs/text.md](docs/text.md) against the newest
@@ -112,8 +112,9 @@ Releases are made by the owner only:
 4. Run the checks, then merge to `main`.
 5. Tag the release commit with `git tag v<version>` (the version in
    `pyproject.toml`) and `git push origin v<version>`.
-6. Publish a GitHub Release for the tag. `release.yml` checks the tag against
-   `pyproject.toml` and uploads to PyPI.
+6. Publish a GitHub Release for the tag. `release.yml` checks that the tag matches
+   `pyproject.toml` and that the commit is on `main`, runs the checks, and
+   uploads to PyPI.
 
 Contributions are Apache-2.0. Keep weights, audio, environments and credentials
 out of Git.
