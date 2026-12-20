@@ -3,6 +3,14 @@
 Entries that change how text is read or alter a default carry a **Breaking** or
 **Behavior** note.
 
+## Unreleased
+
+- **Behavior:** when normalizer-tr refuses a long block and the frontend splits
+  it, the split no longer falls right after an abbreviation or an ordinal.
+  normalizer-tr decides which periods end a sentence, so `3. kata` stays
+  "üçüncü kata" instead of "üç. kata"
+  ([#36](https://github.com/canberk7/ema-lightning/issues/36)).
+
 ## 1.2.0
 
 - **Breaking:** the minimum dependencies are raised to `torch>=2.6` and
