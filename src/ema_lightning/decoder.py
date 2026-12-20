@@ -14,6 +14,27 @@ def _keep(x, length):
     return x if length is None else x * (torch.arange(x.shape[-1], device=x.device) < length[:, None])[:, None]
 
 
+class Upsample(nn.ConvTranspose1d):
+    """A transposed convolution that, on a CPU, runs on PyTorch's own kernel instead of oneDNN.
+
+    oneDNN's strided transposed convolution spends up to half a second on each layer the first time it sees an
+    input length (many lengths, any thread count above one), so the first stream of a sentence stalled after its
+    first second. PyTorch's kernel has no such cost and makes the same audio; warm, it is slower per layer, which
+    adds a few percent to a decode. It is called directly, as a 2-D kernel of height one, so oneDNN stays on for
+    everything else in every thread.
+    """
+
+    def forward(self, x, output_size=None):
+        if x.device.type != "cpu" or x.dim() != 3 or output_size is not None or self.groups != 1:
+            return super().forward(x, output_size)
+        (k,), (s,), (p,), (o,), (d,) = self.kernel_size, self.stride, self.padding, self.output_padding, self.dilation
+        weight = self.weight.to(x.dtype)  # as autocast would
+        bias = None if self.bias is None else self.bias.to(x.dtype)
+        y = torch.ops.aten.slow_conv_transpose2d(x.unsqueeze(2), weight.unsqueeze(2), (1, k), bias,
+                                                 (1, s), (0, p), (0, o), (1, d))
+        return y.squeeze(2)
+
+
 class ResBlock(nn.Module):
     def __init__(self, ch, k, dilations):
         super().__init__()
@@ -33,7 +54,7 @@ class Decoder(nn.Module):
         super().__init__()
         self.hop, self.nk = math.prod(rates), len(rb_kernels)
         self.pre = nn.Conv1d(latent_dim, ch, 7, padding=3)
-        self.ups = nn.ModuleList(nn.ConvTranspose1d(ch >> i, ch >> (i + 1), k, r, padding=(k - r) // 2)
+        self.ups = nn.ModuleList(Upsample(ch >> i, ch >> (i + 1), k, r, padding=(k - r) // 2)
                                  for i, (r, k) in enumerate(zip(rates, kernels, strict=True)))
         self.blocks = nn.ModuleList(ResBlock(ch >> (i + 1), k, d)
                                     for i in range(len(rates)) for k, d in zip(rb_kernels, rb_dilations, strict=True))
