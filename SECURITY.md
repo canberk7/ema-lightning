@@ -4,9 +4,8 @@
 
 Report vulnerabilities privately through
 [GitHub private vulnerability reporting](https://github.com/canberk7/ema-lightning/security/advisories/new).
-If that page is unavailable, open a "Security contact request" issue. It asks
-only for a way to reach you privately; do not post the details of the
-vulnerability there.
+If that page is unavailable, open an issue that asks for a private contact and
+contains no details of the vulnerability.
 
 ## Threat model
 

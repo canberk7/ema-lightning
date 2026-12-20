@@ -1,7 +1,16 @@
 {
   "$schema": "https://context7.com/schema/context7.json",
   "projectTitle": "EMA Lightning",
-  "description": "Tiny, fast and accurate Turkish text to speech for Python.",
-  "folders": ["docs", "src"],
-  "excludeFolders": ["tests", "benches", ".github"]
+  "description": "Tiny, fast Turkish text to speech for Python (PyTorch). say() returns audio for one text or a list, stream() yields audio chunks as they are made, and every result carries word timings. Text is normalized with normalizer-tr, and lightning() adds CUDA graphs on NVIDIA GPUs.",
+  "excludeFolders": [".github", "assets", "benches", "examples", "src", "tests"],
+  "excludeFiles": ["AGENTS.md", "CONTRIBUTING.md", "SECURITY.md", "LICENSE"],
+  "rules": [
+    "Create one EMA per process and reuse it; it is safe to call say() and stream() from many threads at once.",
+    "On an NVIDIA GPU, call lightning() once at startup: tts = EMA().lightning(). Without CUDA it warns and keeps the plain path.",
+    "Use stream() for low-latency playback and say() for files, voiceovers and batches; pass a list to say() to synthesize many texts in shared batches.",
+    "speed is 0.25 to 4, seed is a non-negative integer, sample_rate is 48000, 24000, 16000 or 8000; invalid values raise ValueError before any work.",
+    "Pass the seed from speech.seed back to say() or stream() to reproduce the same audio.",
+    "Audio is float32 NumPy in [-1, 1], mono; speech.words gives each spoken word with start and end in seconds.",
+    "If a number, date or abbreviation is read wrongly, check it with normalizer-tr's Normalizer and ambiguity_policy=\"fallback\" first."
+  ]
 }
