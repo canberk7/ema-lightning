@@ -27,15 +27,15 @@ classifiers = [
     "Topic :: Scientific/Engineering :: Artificial Intelligence",
 ]
 dependencies = [
-    "torch>=2.1",
+    "torch>=2.6",
     "numpy>=1.24",
     "huggingface_hub>=0.20",
-    "normalizer-tr>=0.6,<1",
+    "normalizer-tr>=0.8,<1",
 ]
 
 [project.optional-dependencies]
 test = ["pytest>=8"]
-dev = ["pytest>=8", "ruff>=0.6"]
+dev = ["ema-lightning[test]", "ruff==0.17.7"]
 
 [project.urls]
 Model = "https://huggingface.co/canberkkkkkk/ema-lightning"

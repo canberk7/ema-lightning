@@ -5,13 +5,17 @@ on:
     branches: [main]
   pull_request:
   workflow_dispatch:
+  workflow_call:
 
 permissions:
   contents: read
 
 concurrency:
-  group: ci-${{ github.ref }}
+  group: ci-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
+
+env:
+  CPU_TORCH_INDEX: https://download.pytorch.org/whl/cpu
 
 jobs:
   lint:
@@ -19,13 +23,16 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/setup-python@v6
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.13"
-      - run: python -m pip install "ruff>=0.6"
+      - name: Install the ruff version pinned in pyproject.toml
+        run: |
+          ruff=$(python -c "import tomllib; print(next(d for d in tomllib.load(open('pyproject.toml', 'rb'))['project']['optional-dependencies']['dev'] if d.startswith('ruff')))")
+          python -m pip install "$ruff"
       - run: python -m ruff check src tests examples benches
 
   test:
@@ -37,16 +44,81 @@ jobs:
       matrix:
         python: ["3.11", "3.12", "3.13", "3.14"]
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/setup-python@v6
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: ${{ matrix.python }}
       - name: Install CPU PyTorch
-        run: python -m pip install torch --index-url https://download.pytorch.org/whl/cpu
+        run: python -m pip install torch --index-url "$CPU_TORCH_INDEX"
       - name: Install the package with test tools
         run: python -m pip install -e ".[test]"
+      - name: Test
+        run: python -m pytest -q
+
+  test-platforms:
+    name: Tests (${{ matrix.os }}, CPython 3.13, CPU, no weights)
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest]
+    defaults:
+      run:
+        shell: bash # the Windows default is PowerShell; keep the shell syntax identical across OSes
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.13"
+      - name: Install CPU PyTorch
+        run: python -m pip install torch --index-url "$CPU_TORCH_INDEX"
+      - name: Install the package with test tools
+        run: python -m pip install -e ".[test]"
+      - name: Test
+        run: python -m pytest -q
+
+  minimum-dependencies:
+    name: Tests (minimum supported dependencies)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.11"
+      - name: Install the lowest supported dependencies
+        # Keep these pins in step with the floors in pyproject.toml.
+        run: |
+          python -m pip install "torch==2.6.0" --index-url "$CPU_TORCH_INDEX"
+          python -m pip install "numpy==1.24.0" "huggingface_hub==0.20.0" "normalizer-tr==0.8.0"
+          python -m pip install --no-deps -e .
+          python -m pip install "pytest>=8"
+      - name: Test
+        run: python -m pytest -q
+
+  latest-normalizer:
+    name: Tests (latest normalizer-tr)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.13"
+      - name: Install CPU PyTorch
+        run: python -m pip install torch --index-url "$CPU_TORCH_INDEX"
+      - name: Install the package with the newest normalizer-tr
+        run: python -m pip install --upgrade -e ".[test]" normalizer-tr
+      - run: python -m pip show normalizer-tr
       - name: Test
         run: python -m pytest -q
 
@@ -55,15 +127,15 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/setup-python@v6
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.13"
-      - run: python -m pip install build
+      - run: python -m pip install build twine
       - run: python -m build
-      - run: python -m pip install torch --index-url https://download.pytorch.org/whl/cpu
+      - run: python -m twine check --strict dist/*
+      - run: python -m pip install torch --index-url "$CPU_TORCH_INDEX"
       - run: python -m pip install dist/*.whl
       - run: python -c "import ema_lightning; print(ema_lightning.__version__)"
- 
