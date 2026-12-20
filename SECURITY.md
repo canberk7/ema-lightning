@@ -18,7 +18,8 @@ contains no details of the vulnerability.
 - **Text.** Input text is untrusted. The frontend never raises on it: invalid
   characters are cleaned and a failing normalizer keeps the text as written.
 - **Local files.** `say(path=...)` writes WAV files only where you point it, and
-  the batch-size cache goes under `$XDG_CACHE_HOME/ema_lightning`.
+  the batch-size cache goes under `$XDG_CACHE_HOME/ema_lightning`
+  (`%LOCALAPPDATA%\ema_lightning` on Windows).
 - No network access happens apart from the Hugging Face fetch above.
 
 Keep weights, audio, environments and credentials out of Git.

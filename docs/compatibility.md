@@ -4,7 +4,7 @@
 
 The package requires `normalizer-tr>=0.8,<1`; only the release named here was
 checked. The text examples in
-[text.md](text.md) were checked against normalizer-tr 0.10.0, the release current
+[text.md](text.md) were checked against normalizer-tr 0.11.1, the release current
 when this page was written. Ordinals such as `3. kat` show how readings move
 between minors: 0.9 and later read it as "üçüncü kat", 0.8 as "üç. kat".
 
