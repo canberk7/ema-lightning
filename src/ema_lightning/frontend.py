@@ -19,7 +19,11 @@ SENTENCE_END = (".", "!", "?", ";")
 TURKISH = frozenset("çğıöşüÇĞİÖŞÜ")
 TYPOGRAPHY = str.maketrans({"’": "'", "‘": "'", "ʼ": "'", "´": "'", "`": "'", "“": '"', "”": '"', "„": '"',
                             "«": '"', "»": '"', "–": "-", "—": "-", "−": "-", "…": "..."})
-UNSAFE = re.compile("[\x00-\x08\x0b-\x1f\x7f-\x9f\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]")
+UNSAFE = dict.fromkeys(
+    (*range(0x00, 0x09), *range(0x0B, 0x20), *range(0x7F, 0xA0),
+     0x061C, 0x200E, 0x200F, *range(0x202A, 0x202F), *range(0x2066, 0x206A)),
+    " ",
+)
 
 
 class Frontend:
@@ -28,7 +32,7 @@ class Frontend:
         self.normalizer = Normalizer()
 
     def __call__(self, text):
-        text = UNSAFE.sub(" ", text.encode("utf-8", "ignore").decode("utf-8"))
+        text = text.encode("utf-8", "ignore").decode("utf-8").translate(UNSAFE)
         if not text.strip():
             return ""
         return self.alphabet(" ".join(self.spoken(block) for block in blocks(text)))
