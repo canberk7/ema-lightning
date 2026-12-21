@@ -21,3 +21,10 @@ updates:
     groups:
       release-tooling:
         update-types: [minor, patch]
+  - package-ecosystem: docker
+    directories: [/docker]
+    schedule:
+      interval: weekly
+    groups:
+      docker-images:
+        update-types: [minor, patch]
