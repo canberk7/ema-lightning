@@ -1,7 +1,7 @@
 # AGENTS.md
 
 EMA Lightning: tiny, fast Turkish text to speech (PyTorch, CPython 3.11+). Public
-API: `EMA`, `Speech`, `Word`. Details are in [CONTRIBUTING.md](CONTRIBUTING.md).
+API: `EMA`, `Speech`, `Stream`, `Word`. Details are in [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Commands
 
