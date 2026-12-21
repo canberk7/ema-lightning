@@ -156,6 +156,7 @@ numbers and how to measure on your own machine are in
 | [Text](https://github.com/canberk7/ema-lightning/blob/main/docs/text.md) | Normalization, the alphabet, splitting and pauses |
 | [Compatibility](https://github.com/canberk7/ema-lightning/blob/main/docs/compatibility.md) | normalizer-tr versions and how readings change |
 | [Many callers](https://github.com/canberk7/ema-lightning/blob/main/docs/scheduling.md) | Playhead's two queues, windows and batches |
+| [Server](https://github.com/canberk7/ema-lightning/blob/main/docs/server.md) | `ema-server`, the OpenAI-compatible speech API, and setup for Open WebUI, Pipecat, LiveKit and more |
 | [Performance](https://github.com/canberk7/ema-lightning/blob/main/PERFORMANCE.md) | Accuracy and speed, with how they were measured |
 | [Contributing](https://github.com/canberk7/ema-lightning/blob/main/CONTRIBUTING.md) | Setup, code layout, tests and checks |
 | [Changelog](https://github.com/canberk7/ema-lightning/blob/main/CHANGELOG.md) | Changes by release |
