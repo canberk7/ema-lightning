@@ -91,7 +91,20 @@ Joined together, the chunks match `say()` to within rounding with the same seed
 and other settings. See [Options](#options).
 
 Safe to call from many threads at once; streams and `say()` calls share the same
-queues. Close the iterator to drop the rest of that text's work.
+queues.
+
+`stream()` returns a `Stream`: iterate it for the chunks. The text is submitted
+when the first chunk is asked for. `cancel()` stops it from any thread, for
+example when a caller hangs up: the rest of that text's work is dropped, and a
+thread waiting for the next chunk wakes and its loop ends. `cancel()` can be
+called more than once. `close()` does the same, and so does leaving a
+`with tts.stream(text) as chunks:` block.
+
+```python
+chunks = tts.stream(text)
+# on another thread, when the caller hangs up:
+chunks.cancel()
+```
 
 ### Streaming many texts at once
 
@@ -118,8 +131,9 @@ with ThreadPoolExecutor(max_workers=len(texts)) as pool:
 ```
 
 In a server it's the same idea: one `EMA` per process, and one `stream()` call per
-connection. This example needs FastAPI and an ASGI server such as Uvicorn. It
-illustrates sending audio chunks, not production disconnect handling:
+connection. This example needs FastAPI and an ASGI server such as Uvicorn. If the
+caller hangs up, sending fails and leaving the `with` block drops the rest of the
+text's work:
 
 ```python
 from fastapi import FastAPI, WebSocket
@@ -135,8 +149,9 @@ tts = EMA().lightning()                         # one model for every connection
 async def speak(ws: WebSocket):
     await ws.accept()
     text = await ws.receive_text()
-    async for chunk in iterate_in_threadpool(tts.stream(text)):
-        await ws.send_bytes(chunk.tobytes())    # float32 PCM, 48 kHz, mono
+    with tts.stream(text) as chunks:
+        async for chunk in iterate_in_threadpool(chunks):
+            await ws.send_bytes(chunk.tobytes())    # float32 PCM, 48 kHz, mono
     await ws.close()
 ```
 

@@ -194,6 +194,24 @@ def test_a_caller_who_hangs_up_leaves_both_queues():
     assert {p.seed for p in pieces} == {5000}
 
 
+def test_hanging_up_wakes_a_reader_waiting_on_the_outbox():
+    engine = Recorder()
+    release, think = threading.Event(), engine.think
+    engine.think = lambda pieces: (release.wait(30), think(pieces))
+    playhead = Playhead(engine, lambda: 1)
+    (request,) = submit_together(playhead, [sentences(1, 2, words=9)])
+    got = []
+    reader = threading.Thread(target=lambda: got.append(request.outbox.get(timeout=10)), daemon=True)
+    reader.start()
+    request.cancel()
+    request.cancel()
+    reader.join(2)
+    release.set()
+    assert got == [DONE]
+    request.finish(RuntimeError("too late"))
+    assert request.outbox.empty()
+
+
 @pytest.mark.parametrize("stage", ["plan", "think", "decode"])
 def test_a_failing_batch_only_fails_its_own_callers(stage):
     engine = Recorder(fail=[stage])

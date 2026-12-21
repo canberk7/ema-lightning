@@ -1,3 +1,4 @@
+import threading
 import time
 import wave
 
@@ -5,7 +6,7 @@ import numpy as np
 import pytest
 from conftest import same_speech
 
-from ema_lightning import Speech
+from ema_lightning import Speech, Stream
 from ema_lightning.scheduler import DONE
 
 TEXT = "Bugün hava çok güzel. Yarın da yağmur yağacakmış, toplantı öğleden sonra başlayacak."
@@ -71,6 +72,111 @@ def test_leaving_a_stream_early_drops_its_work(tts):
         time.sleep(0.05)
     assert not tts._playhead.sentences and not tts._playhead.windows
     assert tts.say(TEXT, seed=0).audio.size > 0
+
+
+def _gate(tts):
+    """Hold the loop inside the next think() until the returned event is set; `inside` is set once it waits there."""
+    inside, release, think = threading.Event(), threading.Event(), tts._engine.think
+
+    def held(pieces):
+        inside.set()
+        release.wait(30)
+        return think(pieces)
+
+    tts._engine.think = held
+    return inside, release
+
+
+def _idle(playhead):
+    deadline = time.time() + 10
+    while (playhead.sentences or playhead.windows) and time.time() < deadline:
+        time.sleep(0.05)
+    return not playhead.sentences and not playhead.windows
+
+
+def test_cancel_from_another_thread_wakes_a_waiting_reader(tts):
+    inside, release = _gate(tts)
+    stream, got = tts.stream(LONG, seed=0), []
+    reader = threading.Thread(target=lambda: got.extend(stream), daemon=True)
+    reader.start()
+    assert inside.wait(10)
+    stream.cancel()
+    reader.join(2)
+    release.set()
+    assert not reader.is_alive() and got == []
+    assert _idle(tts._playhead)
+
+
+def test_cancel_drops_only_that_streams_work(tts):
+    text = " ".join([LONG] * 4)
+    a, b = tts.stream(text, seed=0), tts.stream(LONG, seed=1)
+    assert next(a).size > 0
+    heard = [next(b)]
+    a.cancel()
+    heard += list(b)
+    assert list(a) == [] and a._request.closed
+    assert _idle(tts._playhead)
+    same_speech(np.concatenate(heard), tts.say(LONG, seed=1).audio)
+
+
+def test_cancel_before_the_first_chunk_submits_nothing(tts, monkeypatch):
+    submitted = []
+    monkeypatch.setattr(tts._playhead, "submit", lambda *a, **k: submitted.append(a))
+    stream = tts.stream(TEXT, seed=0)
+    stream.cancel()
+    assert list(stream) == [] and submitted == []
+
+
+def test_a_failed_start_ends_the_stream(tts, monkeypatch):
+    submitted = []
+
+    def fail(*a, **k):
+        submitted.append(a)
+        raise RuntimeError("no queue")
+
+    monkeypatch.setattr(tts._playhead, "submit", fail)
+    stream = tts.stream(TEXT, seed=0)
+    with pytest.raises(RuntimeError):
+        next(stream)
+    assert list(stream) == [] and len(submitted) == 1
+
+
+def test_an_interrupt_while_waiting_ends_the_stream_and_drops_its_work(tts):
+    stream = tts.stream(" ".join([LONG] * 4), seed=0)
+    assert next(stream).size > 0
+    request = stream._request
+
+    class Interrupted:
+        """The outbox, but the next get() is Ctrl+C."""
+
+        def __init__(self, outbox):
+            self.outbox, self.put, self.interrupted = outbox, outbox.put, False
+
+        def get(self):
+            if not self.interrupted:
+                self.interrupted = True
+                raise KeyboardInterrupt
+            return self.outbox.get()
+
+    request.outbox = Interrupted(request.outbox)
+    with pytest.raises(KeyboardInterrupt):
+        next(stream)
+    assert request.closed and list(stream) == []
+    assert _idle(tts._playhead)
+
+
+def test_cancel_and_close_are_idempotent_and_with_closes(tts):
+    stream = tts.stream(LONG, seed=0)
+    assert next(stream).size > 0
+    stream.cancel()
+    stream.cancel()
+    stream.close()
+    with pytest.raises(StopIteration):
+        next(stream)
+    with tts.stream(" ".join([LONG] * 4), seed=0) as stream:
+        assert isinstance(stream, Stream) and next(stream).size > 0
+    assert list(stream) == []
+    assert _idle(tts._playhead)
 
 
 def test_seed_decides_the_audio(tts):

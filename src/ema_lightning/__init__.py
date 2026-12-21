@@ -1,9 +1,9 @@
 """EMA Lightning: tiny, fast and accurate Turkish text to speech."""
 from importlib.metadata import PackageNotFoundError, version
 
-from .api import EMA, Speech, Word
+from .api import EMA, Speech, Stream, Word
 
-__all__ = ["EMA", "Speech", "Word"]
+__all__ = ["EMA", "Speech", "Stream", "Word"]
 
 try:
     __version__ = version("ema-lightning")

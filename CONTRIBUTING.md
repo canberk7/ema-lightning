@@ -35,7 +35,7 @@ weights, no network and no GPU. GPU tests run only when CUDA is available.
 
 | Module | Owns |
 |---|---|
-| `api.py` | The public `EMA` and `Speech`, settings validation, seeds and WAV output |
+| `api.py` | The public `EMA`, `Speech` and `Stream`, settings validation, seeds and WAV output |
 | `frontend.py` | Cleaning, normalizer-tr with the fallback policy, the model's alphabet |
 | `chunker.py` | Splitting text into pieces with pauses |
 | `scheduler.py` | Playhead: the background loop that owns the GPU, with the two first-come-first-served queues (sentences, then windows) |
@@ -76,7 +76,7 @@ python -m pytest -q
 
 | Tests | What they check |
 |---|---|
-| `test_api.py` | The public calls: `say()`, `stream()`, sample rates, seeds, lists, empty text, bad settings, files, leaving a stream early |
+| `test_api.py` | The public calls: `say()`, `stream()`, sample rates, seeds, lists, empty text, bad settings, files, leaving or cancelling a stream |
 | `test_playhead.py` | Both queues' order, overflow, one window size per batch, hang-ups, a failure in each stage, many threads. Runs on a recording stand-in engine, so batch contents are checked exactly |
 | `test_engine.py` | Windows, padding to the decoder sizes, the batch-size ladder, the bucketed path against the plain path |
 | `test_model.py` | The model and the decoder are exact under padding; on a CPU the decoder upsamples without oneDNN and leaves it on for other threads |

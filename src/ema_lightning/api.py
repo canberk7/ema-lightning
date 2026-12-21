@@ -97,6 +97,78 @@ class Speech:
     words: tuple[Word, ...] = field(default=(), repr=False)
 
 
+class Stream:
+    """float32 audio chunks of one text, as they are made; iterate it.
+
+    The text is submitted when the first chunk is asked for. `cancel()` stops the stream from any thread:
+    the rest of the text's work is dropped, and a thread waiting for a chunk wakes and the iteration ends.
+    An error ends the stream too. Get one from `EMA.stream()`; it is not meant to be built directly.
+    """
+
+    def __init__(self, start, sample_rate):
+        """`start` gives the scheduler request and is called once, when the first chunk is asked for."""
+        self._start, self._resampler = start, Resampler(sample_rate)
+        self._request, self._over, self._cancelled = None, False, False
+        self._lock = threading.Lock()
+
+    def __iter__(self):
+        return self
+
+    def __next__(self):
+        if self._over or self._cancelled:
+            raise StopIteration
+        try:
+            return self._next()
+        except BaseException:  # the end, an error or Ctrl+C: the stream is over and its work dropped
+            self._over = True
+            self.cancel()
+            raise
+
+    def _next(self):
+        if self._request is None:
+            request = self._start()
+            with self._lock:
+                self._request = request
+                if self._cancelled:  # cancelled while submitting
+                    request.cancel()
+                    raise StopIteration
+        while True:
+            item = self._request.outbox.get()
+            if self._cancelled:
+                raise StopIteration
+            if item is DONE:
+                tail = self._resampler.flush()
+                if tail is not None and tail.numel():
+                    self._over = True
+                    return tail.float().cpu().numpy()
+                raise StopIteration
+            if isinstance(item, BaseException):
+                raise item
+            out = self._resampler.push(item)
+            if out.numel():
+                return out.float().cpu().numpy()
+
+    def cancel(self):
+        """Stop the stream from any thread; safe to call more than once."""
+        with self._lock:
+            self._cancelled = True
+            request = self._request
+        if request is not None:
+            request.cancel()
+
+    close = cancel
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc):
+        self.close()
+
+    def __del__(self):  # a stream nobody reads any more drops its work, as leaving a loop always did
+        if hasattr(self, "_lock"):
+            self.cancel()
+
+
 class EMA:
     def __init__(self, device="auto"):
         device = torch.device(("cuda" if torch.cuda.is_available() else "cpu") if device == "auto" else device)
@@ -218,7 +290,8 @@ class EMA:
         """float32 audio chunks as they are made: one second first, then four seconds at a time.
 
         Call it from as many threads as you like; every stream shares the GPU through the same queues.
-        Stopping early (leaving the loop) drops the rest of that text's work.
+        Returns a Stream: stopping early (leaving the loop, close() or cancel() from any thread) drops the rest
+        of that text's work.
         """
         sample_rate = _check(speed, seed, sample_rate)
         if not isinstance(text, str):
@@ -226,28 +299,16 @@ class EMA:
         return self._stream(text, speed, _seed(seed), sample_rate)
 
     def _stream(self, text, speed, seed, sample_rate):
-        """A stream's request, submitted when its first chunk is asked for."""
-        yield from self._receive(self._submit(text, speed, seed, first=FIRST_WINDOW), sample_rate)
+        """A stream whose request is submitted when its first chunk is asked for."""
+        return Stream(lambda: self._submit(text, speed, seed, first=FIRST_WINDOW), sample_rate)
 
     def _submit(self, text, speed, seed, first=None):
         pieces = self._pieces(text, speed, seed)
         return self._playhead.submit(pieces, speed) if first is None else self._playhead.submit(pieces, speed, first)
 
     def _receive(self, request, sample_rate):
-        """float32 chunks from a request's outbox, resampled. If the caller stops waiting, its work is dropped."""
-        resampler = Resampler(sample_rate)
-        try:
-            while (item := request.outbox.get()) is not DONE:
-                if isinstance(item, BaseException):
-                    raise item
-                out = resampler.push(item)
-                if out.numel():
-                    yield out.float().cpu().numpy()
-            tail = resampler.flush()
-            if tail is not None and tail.numel():
-                yield tail.float().cpu().numpy()
-        finally:
-            request.cancel()
+        """float32 chunks from a submitted request's outbox, resampled."""
+        return Stream(lambda: request, sample_rate)
 
     def _pieces(self, text, speed, seed):
         return [self._engine.piece(piece, pause, (seed * 1_000_003 + i) % 2**63)

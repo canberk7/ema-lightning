@@ -3,6 +3,16 @@
 Entries that change how text is read or alter a default carry a **Breaking** or
 **Behavior** note.
 
+## Unreleased
+
+- **Breaking:** `stream()` returns a `Stream` instead of a generator. Iterating
+  it gives the same chunks as before. Its `cancel()` stops the stream from any
+  thread, for example when a caller hangs up: the rest of the text's work is
+  dropped and a thread waiting for the next chunk wakes. `close()` still works,
+  and a `Stream` can be used in a `with` block. It has no generator methods
+  (`send()`, `throw()`, `gi_*`)
+  ([#43](https://github.com/canberk7/ema-lightning/issues/43)).
+
 ## 1.2.0
 
 - **Breaking:** the minimum dependencies are raised to `torch>=2.6` and
