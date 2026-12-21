@@ -19,10 +19,13 @@ SENTENCE_END = (".", "!", "?", ";")
 TURKISH = frozenset("çğıöşüÇĞİÖŞÜ")
 TYPOGRAPHY = str.maketrans({"’": "'", "‘": "'", "ʼ": "'", "´": "'", "`": "'", "“": '"', "”": '"', "„": '"',
                             "«": '"', "»": '"', "–": "-", "—": "-", "−": "-", "…": "..."})
-UNSAFE = dict.fromkeys(
-    (*range(0x00, 0x09), *range(0x0B, 0x20), *range(0x7F, 0xA0),
-     0x061C, 0x200E, 0x200F, *range(0x202A, 0x202F), *range(0x2066, 0x206A)),
-    " ",
+# List the controls explicitly (no regex ranges), preserving tab and line feed.
+UNSAFE = re.compile(
+    "[\x00\x01\x02\x03\x04\x05\x06\x07\x08\x0b\x0c\x0d\x0e\x0f"
+    "\x10\x11\x12\x13\x14\x15\x16\x17\x18\x19\x1a\x1b\x1c\x1d\x1e\x1f"
+    "\x7f\x80\x81\x82\x83\x84\x85\x86\x87\x88\x89\x8a\x8b\x8c\x8d\x8e\x8f"
+    "\x90\x91\x92\x93\x94\x95\x96\x97\x98\x99\x9a\x9b\x9c\x9d\x9e\x9f"
+    "\u061c\u200e\u200f\u202a\u202b\u202c\u202d\u202e\u2066\u2067\u2068\u2069]"
 )
 
 
@@ -32,7 +35,7 @@ class Frontend:
         self.normalizer = Normalizer()
 
     def __call__(self, text):
-        text = text.encode("utf-8", "ignore").decode("utf-8").translate(UNSAFE)
+        text = UNSAFE.sub(" ", text.encode("utf-8", "ignore").decode("utf-8"))
         if not text.strip():
             return ""
         return self.alphabet(" ".join(self.spoken(block) for block in blocks(text)))
