@@ -11,7 +11,8 @@ python -m ruff check src tests examples benches
 python -m pytest -q
 ```
 
-Tests use tiny random models: no weights, network or GPU. After any change to
+Tests use tiny random models: no weights, network or GPU. `tests/test_server.py`
+runs only with the `server` extra (`.[dev]` includes it). After any change to
 `scheduler.py`, run `benches/callers.py` on a GPU.
 
 ## Invariants
@@ -44,6 +45,7 @@ Tests use tiny random models: no weights, network or GPU. After any change to
 | Plan, think, decode stages | `engine.py` |
 | Model, decoder | `model.py`, `decoder.py` |
 | CUDA graphs, compilation | `graphs.py` |
+| OpenAI-compatible server (`server` extra, `ema-server`) | `server/`, `docs/server.md` |
 | Docs | `docs/`, `README.md`, `PERFORMANCE.md` |
 
 ## Do not
