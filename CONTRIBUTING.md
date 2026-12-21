@@ -91,6 +91,10 @@ CI runs both on CPython 3.11, 3.12, 3.13 and 3.14 without weights or a GPU.
 
 ## Pull requests
 
+Before opening a pull request, discuss the change in an issue and wait until the
+issue is assigned to you. Pull requests for issues that are not assigned to their
+author are closed.
+
 1. Branch from `main` and keep the change to one topic.
 2. Run the [checks](#checks); add a test with any change in behavior.
 3. Add a `CHANGELOG.md` entry. When a change alters how text is read, or any
