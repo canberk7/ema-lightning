@@ -33,6 +33,13 @@ python -m pip install ema-lightning
 For other platforms or GPU builds, use the
 [PyTorch install selector](https://pytorch.org/get-started/locally/).
 
+To see the `.lightning()` ready message, enable INFO-level logging:
+
+```python
+import logging
+logging.basicConfig(level=logging.INFO)
+```
+
 Thanks to [@keyiflerolsun](https://github.com/keyiflerolsun) for spotting the 1.5 GB
 of unneeded NVIDIA packages on CPU machines
 ([#4](https://github.com/canberk7/ema-lightning/pull/4)).
