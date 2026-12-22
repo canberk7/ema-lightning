@@ -107,6 +107,22 @@ See [how Playhead works](https://github.com/canberk7/ema-lightning/blob/main/doc
 The scheduling guide also covers
 [concurrent streams](https://github.com/canberk7/ema-lightning/blob/main/docs/scheduling.md#concurrent-streams).
 
+## Run it as an OpenAI-compatible server
+
+Tools that take an OpenAI text to speech base URL (Open WebUI, Dograh, LiveKit
+Agents, Pipecat, Home Assistant) can use EMA by pointing at `ema-server`:
+
+```sh
+python -m pip install "ema-lightning[server,codecs]"
+ema-server
+```
+
+Or with Docker, from the first release that includes the images:
+`docker run -p 8000:8000 ghcr.io/canberk7/ema-lightning-server:cpu`. Either way the
+base URL is `http://localhost:8000/v1`. The
+[server guide](https://github.com/canberk7/ema-lightning/blob/main/docs/server.md)
+has the settings, the GPU image and setup for each client.
+
 ## Turkish text, as written
 
 Text goes in as people write it. [normalizer-tr](https://github.com/erdemtuna/normalizer-tr),

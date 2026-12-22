@@ -18,6 +18,9 @@ Entries that change how text is read or alter a default carry a **Breaking** or
   wav and pcm are built in; mp3, opus, aac and flac need the `codecs` extra
   (PyAV). Open WebUI, Dograh, Pipecat, LiveKit Agents and Home Assistant use it
   by changing their base URL. See [docs/server.md](docs/server.md).
+- Docker images of the server, `ghcr.io/canberk7/ema-lightning-server:cpu`
+  (linux/amd64) and `:cuda`, with the weights inside, and a
+  `docker/compose.yaml` that runs it with Open WebUI.
 
 ## 1.2.0
 
