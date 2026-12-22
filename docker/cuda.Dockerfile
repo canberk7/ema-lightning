@@ -6,7 +6,7 @@
 # cu129 is the newest CUDA 12 build of PyTorch with kernels for Blackwell GPUs. The base image asks the NVIDIA
 # Container Toolkit for a CUDA 12.9 driver, which would turn away GeForce cards on older drivers; the wheels run
 # on any CUDA 12 driver (525 or newer) under minor version compatibility, so the check asks for CUDA 12.0.
-FROM nvidia/cuda:12.9.1-base-ubuntu24.04
+FROM nvidia/cuda:13.5.1-base-ubuntu24.04
 
 ARG TORCH_INDEX=https://download.pytorch.org/whl/cu129
 
