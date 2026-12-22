@@ -37,7 +37,7 @@ dependencies = [
 server = ["fastapi>=0.115", "uvicorn>=0.30"]
 codecs = ["av>=12"]
 test = ["pytest>=8", "httpx>=0.27"]
-dev = ["ema-lightning[test,server,codecs]", "ruff==0.17.7", "openai>=1.60"]
+dev = ["ema-lightning[test,server,codecs]", "ruff==0.17.8", "openai>=1.60"]
 
 [project.scripts]
 ema-server = "ema_lightning.server.cli:main"
