@@ -117,7 +117,7 @@ python -m pip install "ema-lightning[server,codecs]"
 ema-server
 ```
 
-Or with Docker, from the first release that includes the images:
+Or with Docker:
 `docker run -p 8000:8000 ghcr.io/canberk7/ema-lightning-server:cpu`. Either way the
 base URL is `http://localhost:8000/v1`. The
 [server guide](https://github.com/canberk7/ema-lightning/blob/main/docs/server.md)
