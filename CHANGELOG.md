@@ -3,7 +3,7 @@
 Entries that change how text is read or alter a default carry a **Breaking** or
 **Behavior** note.
 
-## Unreleased
+## 1.3.0
 
 - **Breaking:** `stream()` returns a `Stream` instead of a generator. Iterating
   it gives the same chunks as before. Its `cancel()` stops the stream from any
@@ -17,10 +17,12 @@ Entries that change how text is read or alter a default carry a **Breaking** or
   `/v1/models`, `/v1/audio/models`, `/v1/audio/voices`, `/health` and `/ready`.
   wav and pcm are built in; mp3, opus, aac and flac need the `codecs` extra
   (PyAV). Open WebUI, Dograh, Pipecat, LiveKit Agents and Home Assistant use it
-  by changing their base URL. See [docs/server.md](docs/server.md).
+  by changing their base URL. See [docs/server.md](docs/server.md)
+  ([#44](https://github.com/canberk7/ema-lightning/issues/44)).
 - Docker images of the server, `ghcr.io/canberk7/ema-lightning-server:cpu`
-  (linux/amd64) and `:cuda`, with the weights inside, and a
-  `docker/compose.yaml` that runs it with Open WebUI.
+  and `:cuda` (linux/amd64), with the weights inside, and a
+  `docker/compose.yaml` that runs it with Open WebUI
+  ([#44](https://github.com/canberk7/ema-lightning/issues/44)).
 
 ## 1.2.0
 

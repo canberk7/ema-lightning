@@ -22,7 +22,7 @@ print(Normalizer().normalize("3. kat", ambiguity_policy="fallback").normalized_t
 ```
 
 Reading changes that come with a normalizer-tr bump are noted in the
-[changelog](../CHANGELOG.md) with a **Behavior** label from the next release on.
+[changelog](../CHANGELOG.md) with a **Behavior** label since 1.2.0.
 
 ## Python and PyTorch
 
